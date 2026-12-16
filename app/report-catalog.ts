@@ -107,7 +107,9 @@ export const reportCategories: ReportCategory[] = [
 ]
 
 export const administrationItems: { name: string; description: string }[] = [
-  { name: 'Report access / roles', description: 'Manage which roles can view reports and request exports.' },
+  { name: 'Create User', description: 'Create and view reporting users.' },
+  { name: 'Roles', description: 'Create and view named roles.' },
+  { name: 'Report access / roles', description: 'Assign named roles to reporting users.' },
   { name: 'Export history', description: 'Review export jobs and their status.' },
   { name: 'Audit logs', description: 'Review report access and export activity.' },
   { name: 'Report catalog management', description: 'Maintain report names, categories, and availability.' }

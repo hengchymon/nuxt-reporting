@@ -37,8 +37,11 @@ async function runReport() {
     })
     rows.value = result.rows
     if (import.meta.dev) console.log('Account statement data:', result.rows)
-  } catch {
-    errorMessage.value = 'Unable to load the statement. Check the server log.'
+  } catch (error) {
+    const failure = error as { statusCode?: number; data?: { statusMessage?: string } }
+    errorMessage.value = failure.statusCode === 403
+      ? failure.data?.statusMessage || 'Your role does not have access to this report.'
+      : 'Unable to load the statement. Check the server log.'
   } finally { busy.value = false }
 }
 function printStatement() {

@@ -1,0 +1,57 @@
+BEGIN;
+CREATE TABLE IF NOT EXISTS reporting_modules (
+  module_key text PRIMARY KEY,
+  display_name text NOT NULL,
+  active boolean NOT NULL DEFAULT true
+);
+ALTER TABLE reporting_reports ADD COLUMN IF NOT EXISTS module_key text REFERENCES reporting_modules(module_key);
+INSERT INTO reporting_modules (module_key, display_name) VALUES ('loans', 'Loans') ON CONFLICT (module_key) DO NOTHING;
+UPDATE reporting_reports SET module_key = 'loans' WHERE report_key = 'loan-outstanding' AND module_key IS DISTINCT FROM 'loans';
+UPDATE reporting_reports SET module_key = 'loans' WHERE report_key = 'loan-disbursements' AND module_key IS DISTINCT FROM 'loans';
+UPDATE reporting_reports SET module_key = 'loans' WHERE report_key = 'loan-collections' AND module_key IS DISTINCT FROM 'loans';
+UPDATE reporting_reports SET module_key = 'loans' WHERE report_key = 'loan-portfolio-at-risk' AND module_key IS DISTINCT FROM 'loans';
+UPDATE reporting_reports SET module_key = 'loans' WHERE report_key = 'credit-management' AND module_key IS DISTINCT FROM 'loans';
+INSERT INTO reporting_modules (module_key, display_name) VALUES ('accounts', 'Accounts and deposits') ON CONFLICT (module_key) DO NOTHING;
+UPDATE reporting_reports SET module_key = 'accounts' WHERE report_key = 'account-statements' AND module_key IS DISTINCT FROM 'accounts';
+UPDATE reporting_reports SET module_key = 'accounts' WHERE report_key = 'deposit-balances' AND module_key IS DISTINCT FROM 'accounts';
+UPDATE reporting_reports SET module_key = 'accounts' WHERE report_key = 'fixed-deposit-maturities' AND module_key IS DISTINCT FROM 'accounts';
+UPDATE reporting_reports SET module_key = 'accounts' WHERE report_key = 'dormant-accounts' AND module_key IS DISTINCT FROM 'accounts';
+INSERT INTO reporting_modules (module_key, display_name) VALUES ('transactions', 'Transactions') ON CONFLICT (module_key) DO NOTHING;
+UPDATE reporting_reports SET module_key = 'transactions' WHERE report_key = 'transaction-summary' AND module_key IS DISTINCT FROM 'transactions';
+UPDATE reporting_reports SET module_key = 'transactions' WHERE report_key = 'transaction-detail' AND module_key IS DISTINCT FROM 'transactions';
+UPDATE reporting_reports SET module_key = 'transactions' WHERE report_key = 'cash-movements' AND module_key IS DISTINCT FROM 'transactions';
+UPDATE reporting_reports SET module_key = 'transactions' WHERE report_key = 'transaction-reversals' AND module_key IS DISTINCT FROM 'transactions';
+INSERT INTO reporting_modules (module_key, display_name) VALUES ('finance', 'Accounting and finance') ON CONFLICT (module_key) DO NOTHING;
+UPDATE reporting_reports SET module_key = 'finance' WHERE report_key = 'trial-balance' AND module_key IS DISTINCT FROM 'finance';
+UPDATE reporting_reports SET module_key = 'finance' WHERE report_key = 'general-ledger' AND module_key IS DISTINCT FROM 'finance';
+UPDATE reporting_reports SET module_key = 'finance' WHERE report_key = 'balance-sheet' AND module_key IS DISTINCT FROM 'finance';
+UPDATE reporting_reports SET module_key = 'finance' WHERE report_key = 'income-statement' AND module_key IS DISTINCT FROM 'finance';
+UPDATE reporting_reports SET module_key = 'finance' WHERE report_key = 'balance-sheet-details' AND module_key IS DISTINCT FROM 'finance';
+UPDATE reporting_reports SET module_key = 'finance' WHERE report_key = 'income-statement-details' AND module_key IS DISTINCT FROM 'finance';
+UPDATE reporting_reports SET module_key = 'finance' WHERE report_key = 'general-journal' AND module_key IS DISTINCT FROM 'finance';
+UPDATE reporting_reports SET module_key = 'finance' WHERE report_key = 'trial-balance-details' AND module_key IS DISTINCT FROM 'finance';
+UPDATE reporting_reports SET module_key = 'finance' WHERE report_key = 'cash-flow' AND module_key IS DISTINCT FROM 'finance';
+UPDATE reporting_reports SET module_key = 'finance' WHERE report_key = 'trial-balance-oce' AND module_key IS DISTINCT FROM 'finance';
+UPDATE reporting_reports SET module_key = 'finance' WHERE report_key = 'trial-balance-up-to-date' AND module_key IS DISTINCT FROM 'finance';
+UPDATE reporting_reports SET module_key = 'finance' WHERE report_key = 'gl-balance' AND module_key IS DISTINCT FROM 'finance';
+INSERT INTO reporting_modules (module_key, display_name) VALUES ('customers', 'Customers') ON CONFLICT (module_key) DO NOTHING;
+UPDATE reporting_reports SET module_key = 'customers' WHERE report_key = 'customer-preview' AND module_key IS DISTINCT FROM 'customers';
+UPDATE reporting_reports SET module_key = 'customers' WHERE report_key = 'customer-enquiry' AND module_key IS DISTINCT FROM 'customers';
+UPDATE reporting_reports SET module_key = 'customers' WHERE report_key = 'active-customers' AND module_key IS DISTINCT FROM 'customers';
+UPDATE reporting_reports SET module_key = 'customers' WHERE report_key = 'customer-onboarding' AND module_key IS DISTINCT FROM 'customers';
+INSERT INTO reporting_modules (module_key, display_name) VALUES ('collateral', 'Collateral') ON CONFLICT (module_key) DO NOTHING;
+UPDATE reporting_reports SET module_key = 'collateral' WHERE report_key = 'collateral-outstanding' AND module_key IS DISTINCT FROM 'collateral';
+UPDATE reporting_reports SET module_key = 'collateral' WHERE report_key = 'collateral-valuation' AND module_key IS DISTINCT FROM 'collateral';
+UPDATE reporting_reports SET module_key = 'collateral' WHERE report_key = 'collateral-releases' AND module_key IS DISTINCT FROM 'collateral';
+UPDATE reporting_reports SET module_key = 'collateral' WHERE report_key = 'collateral-insurance' AND module_key IS DISTINCT FROM 'collateral';
+INSERT INTO reporting_modules (module_key, display_name) VALUES ('assets', 'Fixed assets') ON CONFLICT (module_key) DO NOTHING;
+UPDATE reporting_reports SET module_key = 'assets' WHERE report_key = 'fixed-asset-register' AND module_key IS DISTINCT FROM 'assets';
+UPDATE reporting_reports SET module_key = 'assets' WHERE report_key = 'fixed-asset-acquisitions' AND module_key IS DISTINCT FROM 'assets';
+UPDATE reporting_reports SET module_key = 'assets' WHERE report_key = 'fixed-asset-depreciation' AND module_key IS DISTINCT FROM 'assets';
+UPDATE reporting_reports SET module_key = 'assets' WHERE report_key = 'fixed-asset-disposals' AND module_key IS DISTINCT FROM 'assets';
+INSERT INTO reporting_modules (module_key, display_name) VALUES ('payroll', 'HR and payroll') ON CONFLICT (module_key) DO NOTHING;
+UPDATE reporting_reports SET module_key = 'payroll' WHERE report_key = 'staff-directory' AND module_key IS DISTINCT FROM 'payroll';
+UPDATE reporting_reports SET module_key = 'payroll' WHERE report_key = 'payroll-summary' AND module_key IS DISTINCT FROM 'payroll';
+UPDATE reporting_reports SET module_key = 'payroll' WHERE report_key = 'staff-leave-balances' AND module_key IS DISTINCT FROM 'payroll';
+UPDATE reporting_reports SET module_key = 'payroll' WHERE report_key = 'staff-contract-expiries' AND module_key IS DISTINCT FROM 'payroll';
+COMMIT;

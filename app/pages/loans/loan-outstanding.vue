@@ -18,6 +18,8 @@ const primaryKeys = new Set(['branchCode', 'dateTo', 'currencyCode'])
 const primaryFilters = enquiryFilters.filter(filter => primaryKeys.has(filter.key))
 const additionalFilters = enquiryFilters.filter(filter => !primaryKeys.has(filter.key))
 const filters = reactive<Partial<Record<FilterKey, string>>>({ branchCode: 'ALL', currencyCode: '%' })
+const { branchAccess, branchError, defaultBranch } = useReportBranches('loan-outstanding')
+watch(defaultBranch, value => { filters.branchCode = value }, { immediate: true })
 onMounted(() => { filters.dateTo = todayReportDate() })
 // Result rows are immutable: avoid creating a reactive proxy for every cell.
 const result = shallowRef<EnquiryResult | null>(null)
@@ -27,6 +29,7 @@ const pageCount = computed(() => Math.max(1, Math.ceil((result.value?.rows.lengt
 const visibleRows = computed(() => result.value?.rows.slice((page.value - 1) * pageSize, page.value * pageSize) ?? [])
 const validationMessage = ref('')
 const requestFailed = ref(false)
+const requestError = ref('')
 const busy = ref(false)
 const showAllColumns = ref(false)
 const exporting = ref(false)
@@ -40,10 +43,12 @@ function clearResult() {
   exportError.value = ''
   validationMessage.value = ''
   requestFailed.value = false
+  requestError.value = ''
 }
 
 async function exportExcel() {
   const rows = result.value?.rows
+  const exportDatabase = selectedDatabase.value
   if (!rows?.length || exporting.value) return
   exporting.value = true
   exportError.value = ''
@@ -63,10 +68,14 @@ async function exportExcel() {
       }
     }
     const bytes = await workbook.xlsx.writeBuffer()
+    try { await recordExcelExport('loan-outstanding', exportDatabase, rows.length) } catch {
+      exportError.value = 'The Excel file was prepared, but export history could not be recorded. Please try again.'
+      return
+    }
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = 'customer-enquiry.xlsx'
+    link.download = 'loan-outstanding.xlsx'
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch {
@@ -80,7 +89,7 @@ function resetEnquiry() {
   for (const filter of enquiryFilters) {
     filters[filter.key] = ''
   }
-  filters.branchCode = 'ALL'
+  filters.branchCode = defaultBranch.value
   filters.currencyCode = '%'
   filters.dateTo = todayReportDate()
   clearResult()
@@ -129,8 +138,12 @@ async function runEnquiry() {
       retry: 0,
       cache: 'no-store'
     })
-  } catch {
+  } catch (error) {
     requestFailed.value = true
+    const failure = error as { statusCode?: number; data?: { statusMessage?: string } }
+    requestError.value = failure.statusCode === 403
+      ? failure.data?.statusMessage || 'Your role does not have access to this report.'
+      : 'Unable to complete the enquiry. Try again.'
   } finally {
     busy.value = false
   }
@@ -165,6 +178,10 @@ async function runEnquiry() {
             <label v-for="filter in primaryFilters" :key="filter.key" class="field">
               <span>{{ filter.label }}</span>
               <ReportDateInput v-if="filter.key === 'dateTo'" v-model="filters[filter.key]" :name="filter.key" :label="filter.label" />
+              <select v-else-if="filter.key === 'branchCode' && !branchAccess?.isAdmin" v-model="filters.branchCode" :disabled="!branchAccess">
+                <option value="">{{ branchError || 'Select an assigned branch' }}</option>
+                <option v-for="branch in branchAccess?.branches ?? []" :key="branch.code" :value="branch.code">{{ branch.code }} — {{ branch.name }}</option>
+              </select>
               <input v-else
                       v-model="filters[filter.key]"
                       type="text"
@@ -181,6 +198,10 @@ async function runEnquiry() {
               <label v-for="filter in additionalFilters" :key="filter.key" class="field">
                 <span>{{ filter.label }}</span>
                 <ReportDateInput v-if="filter.key === 'dateTo'" v-model="filters[filter.key]" :name="filter.key" :label="filter.label" />
+                <select v-else-if="filter.key === 'branchCode' && !branchAccess?.isAdmin" v-model="filters.branchCode" :disabled="!branchAccess">
+                  <option value="">{{ branchError || 'Select an assigned branch' }}</option>
+                  <option v-for="branch in branchAccess?.branches ?? []" :key="branch.code" :value="branch.code">{{ branch.code }} — {{ branch.name }}</option>
+                </select>
                 <input v-else
                       v-model="filters[filter.key]"
                       type="text"
@@ -217,7 +238,7 @@ async function runEnquiry() {
         <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
 
         <p v-if="busy" class="muted" role="status">Searching for matching records…</p>
-        <p v-else-if="requestFailed" class="error" role="alert">Unable to complete the enquiry. Try again.</p>
+        <p v-else-if="requestFailed" class="error" role="alert">{{ requestError }}</p>
         <p v-else-if="!result" class="muted">Enter branch, date, and currency, then select Search loans.</p>
         <p v-else-if="!result.rows.length" class="muted" role="status">No records match those filters.</p>
         <template v-else>
@@ -429,7 +450,7 @@ button {
   font: inherit;
 }
 
-.field input {
+.field select, .field input {
   width: 100%;
   min-width: 0;
   border-color: #8ca4ac;
@@ -437,6 +458,7 @@ button {
   background: #fff;
   font-weight: 400;
 }
+.field select { min-height: 36px; padding: 6px 10px; border: 1px solid #8ca4ac; border-radius: 8px; color: #15283a; background: white; font: inherit; }
 
 .more {
   margin-top: 17px;

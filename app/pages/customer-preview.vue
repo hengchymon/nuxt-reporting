@@ -8,7 +8,7 @@ useSeoMeta({
   description: 'Preview records from the customer reporting source.'
 })
 
-const { data, status, execute } = useFetch<{ data: ReportRow[] }>(
+const { data, status, execute, error } = useFetch<{ data: ReportRow[] }>(
   '/api/reports/transaction-summary',
   { server: false, immediate: false, headers: computed(() => ({ 'x-report-database': selectedDatabase.value })) }
 )
@@ -63,7 +63,7 @@ function cellText(value: unknown) {
 
         <div v-if="status === 'error'" class="state error-state" role="alert">
           <h3>Unable to load records</h3>
-          <p>Check the SQL Server connection and try again.</p>
+          <p>{{ error?.statusCode === 403 ? 'Branch-scoped access for this report is not yet available.' : 'Check the SQL Server connection and try again.' }}</p>
         </div>
         <div v-else-if="busy" class="state" role="status">
           <span class="spinner" aria-hidden="true"></span>

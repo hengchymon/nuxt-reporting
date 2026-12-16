@@ -8,6 +8,13 @@ import CreditManagement from './loans/credit-management.vue'
 import LoanDisbursements from './loans/loan-disbursements.vue'
 import AccountStatement from './accounts/account-statement.vue'
 import BalanceSheetDetails from './finance/balance-sheet-details.vue'
+import Roles from './administration/roles.vue'
+import CreateUser from './administration/create-user.vue'
+import UserRoleAssignment from './administration/user-role-assignment.vue'
+import AuditLogs from './administration/audit-logs.vue'
+import ExportHistory from './administration/export-history.vue'
+import ReportCatalogManagement from './administration/report-catalog-management.vue'
+import ConfiguredReport from './administration/configured-report.vue'
 
 useSeoMeta({ title: 'Report catalog | Master Tool Reports' })
 
@@ -18,6 +25,10 @@ const search = ref('')
 const previewOnly = ref(false)
 const localDevelopment = import.meta.dev
 const selectedDatabase = useState('report-database', () => '')
+const reportAccess = ref<{ isAdmin: boolean; reports: string[] } | null>(null)
+type CatalogRow = { module_key: string; module_name: string; report_key: string; display_name: string; description: string; custom: boolean }
+const catalogRows = ref<CatalogRow[]>([])
+const accessStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const signOutError = ref('')
 async function signOut() {
   signOutError.value = ''
@@ -51,6 +62,27 @@ onMounted(() => {
 const { data: databases, error: databasesError } = await useFetch<{ id: string; label: string }[]>('/api/databases', { default: () => [] })
 watch(databases, items => { if (!items.some(item => item.id === selectedDatabase.value)) selectedDatabase.value = items[0]?.id ?? '' }, { immediate: true })
 const openReport = ref('')
+const customReport = computed(() => catalogRows.value.find(row => row.custom && openReport.value === 'custom:' + row.report_key))
+onMounted(() => {
+  watch(selectedDatabase, async (databaseId, _old, onCleanup) => {
+    reportAccess.value = null
+    catalogRows.value = []
+    openReport.value = ''
+    if (!databaseId) { accessStatus.value = 'idle'; return }
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    accessStatus.value = 'loading'
+    try {
+      const [response, catalog] = await Promise.all([
+        $fetch<{ isAdmin: boolean; reports: string[] }>('/api/auth/report-access', { headers: { 'x-report-database': databaseId }, signal: controller.signal, retry: 0, cache: 'no-store' }),
+        $fetch<{ reports: CatalogRow[] }>('/api/catalog', { headers: { 'x-report-database': databaseId }, signal: controller.signal, retry: 0, cache: 'no-store' })
+      ])
+      if (!controller.signal.aborted) { reportAccess.value = response; catalogRows.value = catalog.reports; accessStatus.value = 'ready' }
+    } catch {
+      if (!controller.signal.aborted) accessStatus.value = 'error'
+    }
+  }, { immediate: true })
+})
 const reportComponents = {
   '/customer-preview': CustomerPreview,
   '/customer-enquiry': CustomerEnquiry,
@@ -58,17 +90,46 @@ const reportComponents = {
   '/credit-management': CreditManagement,
   '/loan-disbursements': LoanDisbursements,
   '/account-statement': AccountStatement,
-  '/balance-sheet-details': BalanceSheetDetails
+  '/balance-sheet-details': BalanceSheetDetails,
+  '/roles': Roles,
+  '/create-user': CreateUser,
+  '/user-role-assignment': UserRoleAssignment,
+  '/audit-logs': AuditLogs,
+  '/export-history': ExportHistory,
+  '/report-catalog-management': ReportCatalogManagement
 }
 const selectedReport = computed(() => reportComponents[openReport.value as keyof typeof reportComponents])
 watch(() => route.query.module, () => { openReport.value = '' })
-const category = computed(() => reportCategories.find(item => item.id === route.query.module))
-const isAdministration = computed(() => route.query.module === 'administration')
-const totalReports = reportCategories.reduce((total, item) => total + item.reports.length, 0)
+const availableCategories = computed(() => {
+  if (!reportAccess.value) return []
+  const defaults = new Map(reportCategories.flatMap(module => module.reports.map(report => [report.id, report] as const)))
+  const groups = new Map<string, (typeof reportCategories)[number]>()
+  for (const row of catalogRows.value) {
+    if (!groups.has(row.module_key)) groups.set(row.module_key, { id: row.module_key, name: row.module_name, reports: [] })
+    const original = defaults.get(row.report_key)
+    groups.get(row.module_key)!.reports.push({ ...(original ?? {}), id: row.report_key, name: row.display_name, description: row.description, ...(row.custom && !original?.path ? { path: 'custom:' + row.report_key, preview: false } : {}) })
+  }
+  const categoryOrder = new Map(reportCategories.map((item, index) => [item.id, index]))
+  const reportOrder = new Map(reportCategories.flatMap(item => item.reports).map((item, index) => [item.id, index]))
+  return [...groups.values()]
+    .map(group => ({ ...group, reports: group.reports.sort((a, b) => (reportOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (reportOrder.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name)) }))
+    .sort((a, b) => (categoryOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (categoryOrder.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name))
+})
+async function refreshCatalog() {
+  const databaseId = selectedDatabase.value
+  if (!databaseId) return
+  try {
+    const result = await $fetch<{ reports: CatalogRow[] }>('/api/catalog', { headers: { 'x-report-database': databaseId }, retry: 0, cache: 'no-store' })
+    if (selectedDatabase.value === databaseId) catalogRows.value = result.reports
+  } catch { accessStatus.value = 'error' }
+}
+const category = computed(() => availableCategories.value.find(item => item.id === route.query.module))
+const isAdministration = computed(() => reportAccess.value?.isAdmin === true && route.query.module === 'administration')
+const totalReports = computed(() => availableCategories.value.reduce((total, item) => total + item.reports.length, 0))
 
 const groups = computed(() => {
   const term = search.value.trim().toLowerCase()
-  const visibleCategories = category.value ? [category.value] : reportCategories
+  const visibleCategories = category.value ? [category.value] : availableCategories.value
 
   return visibleCategories
     .map((item) => ({
@@ -106,7 +167,7 @@ const filteredCount = computed(() =>
           <option v-if="!databases.length" value="">No database available</option>
           <option v-for="database in databases" :key="database.id" :value="database.id">{{ database.label }}</option>
         </select>
-        <p id="database-help">{{ databasesError ? 'Unable to load databases.' : databases.length < 2 ? 'One database is configured.' : 'Choose a reporting database.' }}</p>
+        <p id="database-help">{{ databasesError ? 'Unable to load databases.' : !databases.length ? 'No database is available for your account.' : databases.length === 1 ? 'One database is available.' : 'Choose a reporting database.' }}</p>
       </div>
 
       <nav aria-label="Report modules">
@@ -120,7 +181,7 @@ const filteredCount = computed(() =>
             All reports <span>{{ totalReports }}</span>
           </NuxtLink>
           <NuxtLink
-            v-for="item in reportCategories"
+            v-for="item in availableCategories"
             :key="item.id"
             :to="{ path: '/', query: { module: item.id } }"
             :class="{ active: category?.id === item.id }"
@@ -131,7 +192,7 @@ const filteredCount = computed(() =>
         </div>
       </nav>
 
-      <nav aria-label="Administration">
+      <nav v-if="reportAccess?.isAdmin" aria-label="Administration">
         <h2 class="nav-label">Administration</h2>
         <div class="nav-list">
           <NuxtLink
@@ -148,9 +209,13 @@ const filteredCount = computed(() =>
     </aside>
 
     <main class="main">
-      <template v-if="selectedReport">
+      <template v-if="customReport">
         <button class="back-to-reports" type="button" @click="openReport = ''">← Back to reports</button>
-        <component :is="selectedReport" :key="selectedDatabase" embedded />
+        <ConfiguredReport :key="selectedDatabase + customReport.report_key" :report-key="customReport.report_key" :report-name="customReport.display_name" />
+      </template>
+      <template v-else-if="selectedReport">
+        <button class="back-to-reports" type="button" @click="openReport = ''">← Back to reports</button>
+        <component :is="selectedReport" :key="selectedDatabase" embedded @catalog-changed="refreshCatalog" />
       </template>
       <template v-else>
       <header class="page-header">
@@ -158,19 +223,28 @@ const filteredCount = computed(() =>
           <h1>{{ isAdministration ? 'Administration' : category?.name ?? 'Report catalog' }}</h1>
           <p v-if="isAdministration">Manage access and reporting operations as each tool becomes available.</p>
           <p v-else-if="category">Browse reports in this module.</p>
-          <p v-else>{{ totalReports }} reports across {{ reportCategories.length }} modules.</p>
+          <p v-else>{{ totalReports }} reports across {{ availableCategories.length }} modules.</p>
         </div>
       </header>
 
       <ul v-if="isAdministration" class="card-grid admin-grid">
         <li v-for="item in administrationItems" :key="item.name" class="card">
-          <span class="status">Planned</span>
+          <span class="status">{{ ['Create User', 'Roles', 'Report access / roles', 'Audit logs', 'Export history', 'Report catalog management'].includes(item.name) ? 'Setup' : 'Planned' }}</span>
           <h2>{{ item.name }}</h2>
           <p>{{ item.description }}</p>
+          <button v-if="item.name === 'Roles'" type="button" class="open-preview" @click="openReport = '/roles'">Roles <span aria-hidden="true">→</span></button>
+          <button v-else-if="item.name === 'Create User'" type="button" class="open-preview" @click="openReport = '/create-user'">Create User <span aria-hidden="true">→</span></button>
+          <button v-else-if="item.name === 'Report access / roles'" type="button" class="open-preview" @click="openReport = '/user-role-assignment'">Assign role <span aria-hidden="true">→</span></button>
+          <button v-else-if="item.name === 'Export history'" type="button" class="open-preview" @click="openReport = '/export-history'">Export history <span aria-hidden="true">→</span></button>
+          <button v-else-if="item.name === 'Audit logs'" type="button" class="open-preview" @click="openReport = '/audit-logs'">Audit logs <span aria-hidden="true">→</span></button>
+          <button v-else-if="item.name === 'Report catalog management'" type="button" class="open-preview" @click="openReport = '/report-catalog-management'">Manage catalog <span aria-hidden="true">→</span></button>
         </li>
       </ul>
 
       <template v-else>
+        <p v-if="accessStatus === 'loading'">Loading report access…</p>
+        <p v-else-if="accessStatus === 'error'" role="alert">Unable to load report access for the selected database.</p>
+        <p v-else-if="reportAccess && !reportAccess.isAdmin">Assigned reports are shown. Branch-scoped access is available only for reviewed reports.</p>
         <div class="filters">
           <label class="search">
             <span class="search-label">Search reports</span>
@@ -195,7 +269,7 @@ const filteredCount = computed(() =>
           <ul class="card-grid">
             <li v-for="report in group.reports" :key="report.id" class="card">
               <span class="status" :class="{ ready: report.path && (!report.localOnly || localDevelopment) }">
-                {{ report.localOnly ? 'Local only' : report.preview ? 'Preview' : 'Planned' }}
+                {{ report.path?.startsWith('custom:') ? 'Configured' : report.localOnly ? 'Local only' : report.preview ? 'Preview' : 'Planned' }}
               </span>
               <h3>{{ report.name }}</h3>
               <p>{{ report.description }}</p>

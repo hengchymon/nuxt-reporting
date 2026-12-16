@@ -28,6 +28,7 @@ const pageCount = computed(() => Math.max(1, Math.ceil((result.value?.rows.lengt
 const visibleRows = computed(() => result.value?.rows.slice((page.value - 1) * pageSize, page.value * pageSize) ?? [])
 const validationMessage = ref('')
 const requestFailed = ref(false)
+const requestError = ref('')
 const busy = ref(false)
 const showAllColumns = ref(false)
 const exporting = ref(false)
@@ -42,10 +43,12 @@ function clearResult() {
   exportError.value = ''
   validationMessage.value = ''
   requestFailed.value = false
+  requestError.value = ''
 }
 
 async function exportExcel() {
   const rows = result.value?.rows
+  const exportDatabase = selectedDatabase.value
   if (!rows?.length || exporting.value) return
   exporting.value = true
   exportError.value = ''
@@ -65,6 +68,10 @@ async function exportExcel() {
       }
     }
     const bytes = await workbook.xlsx.writeBuffer()
+    try { await recordExcelExport('customer-enquiry', exportDatabase, rows.length) } catch {
+      exportError.value = 'The Excel file was prepared, but export history could not be recorded. Please try again.'
+      return
+    }
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
     const link = document.createElement('a')
     link.href = url
@@ -126,8 +133,12 @@ async function runEnquiry() {
       retry: 0,
       cache: 'no-store'
     })
-  } catch {
+  } catch (error) {
     requestFailed.value = true
+    const failure = error as { statusCode?: number; data?: { statusMessage?: string } }
+    requestError.value = failure.statusCode === 403
+      ? failure.data?.statusMessage || 'Your role does not have access to this report.'
+      : 'Unable to complete the enquiry. Try again.'
   } finally {
     busy.value = false
   }
@@ -208,7 +219,7 @@ async function runEnquiry() {
         <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
 
         <p v-if="busy" class="muted" role="status">Searching for matching records…</p>
-        <p v-else-if="requestFailed" class="error" role="alert">Unable to complete the enquiry. Try again.</p>
+        <p v-else-if="requestFailed" class="error" role="alert">{{ requestError }}</p>
         <p v-else-if="!result" class="muted">Select Search customers. Filters are optional.</p>
         <p v-else-if="!result.rows.length" class="muted" role="status">No records match those filters.</p>
         <template v-else>

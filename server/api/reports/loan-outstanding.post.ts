@@ -1,6 +1,7 @@
 import sql from 'mssql'
 import { enquiryColumns, enquiryFilters, type EnquiryResult, type EnquiryRow } from '#shared/loan-outstanding'
 import { getReportingPool } from '../../utils/database'
+import { scopedLoanOutstanding } from '../../utils/loan-outstanding-scoped'
 
 const loopbackHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i
 // Set to a positive number to limit results, or null for unlimited results.
@@ -65,14 +66,28 @@ export default defineEventHandler(async (event): Promise<EnquiryResult> => {
   try {
     const pool = await getReportingPool(getRequestHeader(event, 'x-report-database'))
     const request = pool.request()
+    const scopedDefinition = event.context.loanOutstandingDefinition as string | undefined
+    const fieldsToBind = scopedDefinition ? enquiryFilters : filters
     // The procedure requires @pPost even when no post filter is selected.
-    if (!filters.some(field => field.key === 'post')) request.input('pPost', sql.NVarChar(3), '')
-    for (const field of filters) {
+    if (!scopedDefinition && !filters.some(field => field.key === 'post')) request.input('pPost', sql.NVarChar(3), '')
+    for (const field of fieldsToBind) {
+      const value = filters.find(item => item.key === field.key)?.value ?? ''
       if (field.key === 'dateTo') {
-        request.input(field.parameter, sql.DateTime, new Date(`${field.value}T00:00:00.000Z`))
+        request.input(field.parameter, sql.DateTime, new Date(`${value}T00:00:00.000Z`))
       } else {
-        request.input(field.parameter, sql.NVarChar(field.maxLength), field.value)
+        request.input(field.parameter, sql.NVarChar(field.maxLength), value)
       }
+    }
+
+    if (scopedDefinition) {
+      // Only return the final reviewed report result set. The encrypted helper
+      // must not be able to expose additional result sets through streaming.
+      const result = await request.query(scopedLoanOutstanding(scopedDefinition))
+      const sets = result.recordsets as sql.IRecordSet<Record<string, unknown>>[]
+      const report = sets[sets.length - 1]
+      if (!report || !['Loan ID', 'Client Name', 'AccountID', 'Prn OS'].every(key => Object.hasOwn(report.columns ?? {}, key))) throw new Error('Loan report result set missing')
+      const output = rowLimit === null ? report : report.slice(0, rowLimit)
+      return { rows: output.map(row => Object.fromEntries(enquiryColumns.map(({ key }) => [key, reportCell(row[key])]))), truncated: rowLimit !== null && report.length > rowLimit }
     }
 
     const stream = request.toReadableStream()

@@ -43,13 +43,23 @@ export default defineEventHandler(async (event) => {
     const sets = result.recordsets as sql.IRecordSet<Record<string, unknown>>[]
     const report = [...sets].reverse().find(set => Object.keys(set.columns ?? {}).some(key => key.toLowerCase() === 'ldid'))
     if (!report) throw new Error('Disbursement result set missing')
-    const columns = Object.keys(report.columns)
+    if (event.context.allowedReportBranches) {
+      const allowed = new Set<string>(event.context.allowedReportBranches)
+      for (const row of report) {
+        const code = String(row.BranchCode ?? '').trim()
+        if (code && code !== 'BranchCode' && !allowed.has(code)) throw createError({ statusCode: 403, statusMessage: 'The report returned an unassigned branch.' })
+      }
+    }
+    // The legacy cashout subquery filters by customer/date rather than branch.
+    // Omit it for branch-restricted users until the SQL is branch-scoped.
+    const columns = Object.keys(report.columns).filter(key => !event.context.allowedReportBranches || key.toLowerCase() !== 'cashout')
     const rows = report.map(row => Object.fromEntries(columns.map(key => {
       const value = row[key]
       return [key, value instanceof Date ? value.toISOString() : typeof value === 'string' || typeof value === 'number' ? value : null]
     })))
     return { columns, rows, truncated: false }
   } catch (error) {
+    if ((error as { statusCode?: number }).statusCode === 403) throw error
     const e = error as { code?: string; number?: number }
     console.error('Loan disbursements failed', { code: e?.code, number: e?.number })
     throw createError({ statusCode: 503, statusMessage: e?.code === 'ETIMEOUT' ? 'The report timed out. Try a narrower date range or branch.' : 'Loan Disbursements failed. Check the server log for the error code.' })

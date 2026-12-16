@@ -11,6 +11,8 @@ export default defineEventHandler(async (event) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw createError({ statusCode: 400, statusMessage: 'Enter your username and password.' })
   const { username, password } = body as Record<string, unknown>
   if (typeof username !== 'string' || typeof password !== 'string' || username.length > 64 || password.length > 1024 || !username.trim() || !password) throw createError({ statusCode: 400, statusMessage: 'Enter your username and password.' })
+  const attemptedUsername = username.trim().toLowerCase()
+  if (/^[a-z0-9._-]{3,64}$/.test(attemptedUsername)) event.context.auditUsername = attemptedUsername
   try {
     const users = await authPool().query('SELECT id, username, password_hash, active FROM reporting_users WHERE username = $1', [username.trim().toLowerCase()])
     const user = users.rows[0]
@@ -23,6 +25,7 @@ export default defineEventHandler(async (event) => {
     }
     attempts.delete(address)
     await createSession(event, String(user.id))
+    event.context.reportUser = { id: String(user.id), username: user.username }
     return { username: user.username }
   } catch (error) {
     if ((error as { statusCode?: number }).statusCode === 401) throw error

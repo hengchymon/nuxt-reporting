@@ -6,6 +6,8 @@ definePageMeta({ validate: () => import.meta.dev })
 useSeoMeta({ title: 'Balance Sheet Details | Master Tool Reports' })
 
 const branchCode = ref('ALL')
+const { branchAccess, branchError, defaultBranch } = useReportBranches('balance-sheet-details')
+watch(defaultBranch, value => { branchCode.value = value }, { immediate: true })
 const basedCurrency = ref('0')
 const currencyCode = ref('%')
 const dateTo = ref('')
@@ -53,7 +55,7 @@ onMounted(() => { dateTo.value = todayReportDate() })
       <h2>Report filters</h2>
       <div class="fields">
         <template v-for="key in primaryFilters" :key="key">
-          <label v-if="key === 'branchCode'">Branch code<input v-model="branchCode" maxlength="10"></label>
+          <label v-if="key === 'branchCode'">Branch code<select v-if="!branchAccess?.isAdmin" v-model="branchCode" :disabled="!branchAccess"><option value="">{{ branchError || 'Select an assigned branch' }}</option><option v-for="branch in branchAccess?.branches ?? []" :key="branch.code" :value="branch.code">{{ branch.code }} — {{ branch.name }}</option></select><input v-else v-model="branchCode" maxlength="10"></label>
           <label v-else-if="key === 'basedCurrency'">Based currency<input v-model="basedCurrency" maxlength="1"></label>
           <label v-else-if="key === 'currencyCode'">Currency code<input v-model="currencyCode" maxlength="10"></label>
           <label v-else-if="key === 'dateTo'">Date to<input v-model="dateTo" maxlength="10" placeholder="dd/mm/yyyy"></label>
@@ -67,7 +69,7 @@ onMounted(() => { dateTo.value = todayReportDate() })
         <summary>More filters</summary>
         <div class="fields">
           <template v-for="key in additionalFilters" :key="key">
-            <label v-if="key === 'branchCode'">Branch code<input v-model="branchCode" maxlength="10"></label>
+            <label v-if="key === 'branchCode'">Branch code<select v-if="!branchAccess?.isAdmin" v-model="branchCode" :disabled="!branchAccess"><option value="">{{ branchError || 'Select an assigned branch' }}</option><option v-for="branch in branchAccess?.branches ?? []" :key="branch.code" :value="branch.code">{{ branch.code }} — {{ branch.name }}</option></select><input v-else v-model="branchCode" maxlength="10"></label>
             <label v-else-if="key === 'basedCurrency'">Based currency<input v-model="basedCurrency" maxlength="1"></label>
             <label v-else-if="key === 'currencyCode'">Currency code<input v-model="currencyCode" maxlength="10"></label>
             <label v-else-if="key === 'dateTo'">Date to<input v-model="dateTo" maxlength="10" placeholder="dd/mm/yyyy"></label>

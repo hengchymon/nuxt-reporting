@@ -18,6 +18,8 @@ const primaryKeys = new Set(['branchCode', 'dateFrom', 'dateTo', 'currencyCode']
 const primaryFilters = enquiryFilters.filter(filter => primaryKeys.has(filter.key))
 const additionalFilters = enquiryFilters.filter(filter => !primaryKeys.has(filter.key))
 const filters = reactive<Partial<Record<FilterKey, string>>>({ branchCode: 'ALL', currencyCode: '%' })
+const { branchAccess, branchError, defaultBranch } = useReportBranches('loan-disbursements')
+watch(defaultBranch, value => { filters.branchCode = value }, { immediate: true })
 onMounted(() => { filters.dateFrom = todayReportDate(); filters.dateTo = todayReportDate() })
 // Result rows are immutable: avoid creating a reactive proxy for every cell.
 const result = shallowRef<EnquiryResult | null>(null)
@@ -43,6 +45,7 @@ function clearResult() {
 
 async function exportExcel() {
   const rows = result.value?.rows
+  const exportDatabase = selectedDatabase.value
   if (!rows?.length || exporting.value) return
   exporting.value = true
   exportError.value = ''
@@ -59,6 +62,10 @@ async function exportExcel() {
       for (let index = start; index < end; index++) sheet.addRow(rows[index])
     }
     const bytes = await workbook.xlsx.writeBuffer()
+    try { await recordExcelExport('loan-disbursements', exportDatabase, rows.length) } catch {
+      exportError.value = 'The Excel file was prepared, but export history could not be recorded. Please try again.'
+      return
+    }
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
     const link = document.createElement('a')
     link.href = url
@@ -76,7 +83,7 @@ function resetEnquiry() {
   for (const filter of enquiryFilters) {
     filters[filter.key] = ''
   }
-  filters.branchCode = 'ALL'
+  filters.branchCode = defaultBranch.value
   filters.currencyCode = '%'
   filters.dateFrom = todayReportDate()
   filters.dateTo = todayReportDate()
@@ -143,6 +150,13 @@ async function runEnquiry() {
       'Database connection failed. Check the selected database and server logs.',
       'Loan Disbursements failed. Check the server log for the error code.',
       'No branch matches this code in the selected database.',
+      'Enter one assigned branch code; ALL is not permitted.',
+      'Your role is not assigned this report and branch.',
+      'This branch selection includes branches not assigned to your role.',
+      'This report is not yet approved for branch-scoped access on this database.',
+      'The report definition needs branch security review.',
+      'The report returned an unassigned branch.',
+      'Database access denied.',
       'Enter a valid date range.'
     ]
     const message = failure.data?.statusMessage ?? failure.statusMessage ?? ''
@@ -181,6 +195,10 @@ async function runEnquiry() {
             <label v-for="filter in primaryFilters" :key="filter.key" class="field">
               <span>{{ filter.label }}</span>
               <ReportDateInput v-if="filter.key === 'dateTo' || filter.key === 'dateFrom'" v-model="filters[filter.key]" :name="filter.key" :label="filter.label" />
+              <select v-else-if="filter.key === 'branchCode' && !branchAccess?.isAdmin" v-model="filters.branchCode" :disabled="!branchAccess">
+                <option value="">{{ branchError || 'Select an assigned branch' }}</option>
+                <option v-for="branch in branchAccess?.branches ?? []" :key="branch.code" :value="branch.code">{{ branch.code }} — {{ branch.name }}</option>
+              </select>
               <input v-else
                       v-model="filters[filter.key]"
                       type="text"
@@ -197,6 +215,10 @@ async function runEnquiry() {
               <label v-for="filter in additionalFilters" :key="filter.key" class="field">
                 <span>{{ filter.label }}</span>
                 <ReportDateInput v-if="filter.key === 'dateTo' || filter.key === 'dateFrom'" v-model="filters[filter.key]" :name="filter.key" :label="filter.label" />
+                <select v-else-if="filter.key === 'branchCode' && !branchAccess?.isAdmin" v-model="filters.branchCode" :disabled="!branchAccess">
+                  <option value="">{{ branchError || 'Select an assigned branch' }}</option>
+                  <option v-for="branch in branchAccess?.branches ?? []" :key="branch.code" :value="branch.code">{{ branch.code }} — {{ branch.name }}</option>
+                </select>
                 <input v-else
                       v-model="filters[filter.key]"
                       type="text"
@@ -441,7 +463,7 @@ button {
   font: inherit;
 }
 
-.field input {
+.field select, .field input {
   width: 100%;
   min-width: 0;
   border-color: #8ca4ac;
@@ -449,6 +471,7 @@ button {
   background: #fff;
   font-weight: 400;
 }
+.field select { min-height: 36px; padding: 6px 10px; border: 1px solid #8ca4ac; border-radius: 8px; color: #15283a; background: white; font: inherit; }
 
 .more {
   margin-top: 17px;

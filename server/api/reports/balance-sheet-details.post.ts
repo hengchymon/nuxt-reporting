@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
       .input('Date_To', sql.Date, date)
       .execute('dbo.ACC_RptBalanceSheetDetail')
     const sets = result.recordsets as sql.IRecordSet<Record<string, unknown>>[]
-    const report = sets.find(set => Object.keys(set.columns ?? {}).some(key => key.toLowerCase() === 'accidaccname'))
+    const report = [...sets].reverse().find(set => Object.keys(set.columns ?? {}).some(key => key.toLowerCase() === 'accidaccname'))
     if (!report) throw new Error('Expected balance sheet result set missing')
     const columns = columnStyle === 'S' ? ['AccIDAccName', 'CCY', 'Balance'] : ['AccIDAccName', 'CCY', 'Debit', 'Credit', 'Total Balance']
     const titles = sets.find(set => ['Branch', 'CCY', 'Period'].every(key => Object.hasOwn(set.columns ?? {}, key)))

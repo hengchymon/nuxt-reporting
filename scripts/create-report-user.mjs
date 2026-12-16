@@ -23,7 +23,7 @@ const password = await new Promise((resolve, reject) => {
   function cleanup() { process.stdin.off('data', onData); process.stdin.setRawMode(false); process.stdin.pause(); process.stdout.write('\n') }
   process.stdin.on('data', onData)
 })
-if (password.length < 12 || password.length > 1024) throw new Error('Password must contain 12–1024 characters.')
+if (password.length < 4 || password.length > 1024) throw new Error('Password must contain 4–1024 characters.')
 const salt = randomBytes(16)
 const hash = scryptSync(password, salt, 64)
 const encoded = `scrypt:${salt.toString('hex')}:${hash.toString('hex')}`

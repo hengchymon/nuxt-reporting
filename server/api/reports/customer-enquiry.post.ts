@@ -1,6 +1,7 @@
 import sql from 'mssql'
 import { enquiryColumns, enquiryFilters, type EnquiryResult, type EnquiryRow } from '#shared/customer-enquiry'
 import { getReportingPool } from '../../utils/database'
+import { scopedCustomerEnquiry } from '../../utils/customer-enquiry-scoped'
 
 const loopbackHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i
 // Set to a positive number to limit results, or null for unlimited results.
@@ -66,12 +67,19 @@ export default defineEventHandler(async (event): Promise<EnquiryResult> => {
   try {
     const pool = await poolPromise
     const request = pool.request()
-    for (const field of filters) {
-      request.input(field.parameter, sql.NVarChar(field.maxLength), field.value)
+    const scopedBranches = event.context.customerEnquiryBranches as string[] | undefined
+    for (const field of scopedBranches ? enquiryFilters : filters) {
+      const value = filters.find(item => item.key === field.key)?.value ?? ''
+      request.input(field.parameter, sql.NVarChar(field.maxLength), value)
+    }
+    if (scopedBranches) {
+      if (scopedBranches.length > 500) throw createError({ statusCode: 403, statusMessage: 'Too many assigned branches.' })
+      scopedBranches.forEach((branch, index) => request.input('scopeBranch' + index, sql.NVarChar(50), branch))
     }
 
     const stream = request.toReadableStream()
-    const completion = request.execute('dbo.fi_customer_enquiry').catch((error: Error) => {
+    const branchParams = scopedBranches?.map((_, index) => '@scopeBranch' + index).join(', ') ?? ''
+    const completion = (scopedBranches ? request.query(scopedCustomerEnquiry.replaceAll('__ALLOWED_BRANCHES__', branchParams)) : request.execute('dbo.fi_customer_enquiry')).catch((error: Error) => {
       stream.destroy(error)
     })
     const rows: EnquiryRow[] = []

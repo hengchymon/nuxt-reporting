@@ -32,9 +32,21 @@ export default defineEventHandler(async (event) => {
     const sets = result.recordsets as sql.IRecordSet<Record<string, unknown>>[]
     const statement = [...sets].reverse().find(set => Object.keys(set.columns ?? {}).some(key => key.toLowerCase() === 'runningbalance' || key.toLowerCase() === 'runingbalance'))
     if (!statement) throw new Error('Statement result set missing')
+    const scope = event.context.statementScope as { customerId: string; accountBranch: string; customerBranch: string } | undefined
+    if (scope) {
+      if (statement.some(row => String(row.CustomerID ?? '').trim() !== scope.customerId)) throw createError({ statusCode: 403, statusMessage: 'Account not found or not permitted for your assigned branches.' })
+      const check = await pool.request().input('account', sql.NVarChar(20), accountId.trim()).query(`
+        SELECT TOP (2) a.branchCode AS accountBranch, c.branchcode AS customerBranch, c.CustomerID AS customerId
+        FROM dbo.tblAccounts a INNER JOIN dbo.tblCustomers c ON c.CustomerID = a.CustomerID
+        WHERE a.AccountID = @account
+      `)
+      const current = check.recordset[0]
+      if (check.recordset.length !== 1 || String(current.customerId ?? '').trim() !== scope.customerId || String(current.accountBranch ?? '').trim() !== scope.accountBranch || String(current.customerBranch ?? '').trim() !== scope.customerBranch) throw createError({ statusCode: 403, statusMessage: 'Account not found or not permitted for your assigned branches.' })
+    }
     const rows = statement.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value instanceof Date ? value.toISOString() : typeof value === 'string' || typeof value === 'number' ? value : null])))
     return { rows }
   } catch (error) {
+    if ((error as { statusCode?: number }).statusCode === 403) throw error
     const sqlError = error as { code?: string; number?: number }
     console.error('Account statement failed', { code: sqlError?.code, number: sqlError?.number })
     throw createError({ statusCode: 503, statusMessage: 'Account statement is temporarily unavailable.' })
