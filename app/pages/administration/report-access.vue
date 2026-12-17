@@ -74,7 +74,7 @@ watch(database, load, { immediate: true })
 </script>
 <template>
   <section class="access">
-    <header class="hero"><h1>Report access / roles</h1><p>Assign branches to a user for each report in the selected database.</p></header>
+    <header class="hero branded-header"><span class="banner-brand" aria-label="CRED Finance Ltd."><span class="banner-logo" aria-hidden="true"></span><span>CRED FINANCE LTD.</span></span><h1>Report access / roles</h1><p>Assign branches to a user for each report in the selected database.</p></header>
     <p class="notice">Named roles and assignments are recorded, but report APIs do not yet enforce role or branch restrictions.</p>
     <p v-if="busy" class="status">Loading access data…</p>
     <div v-else-if="data" class="columns">

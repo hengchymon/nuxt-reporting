@@ -165,7 +165,7 @@ async function runEnquiry() {
     </header>
 
     <div class="main" :class="{ embedded }">
-      <section class="intro" aria-labelledby="page-title">
+      <section class="intro branded-header" aria-labelledby="page-title"><span class="banner-brand" aria-label="CRED Finance Ltd."><span class="banner-logo" aria-hidden="true"></span><span>CRED FINANCE LTD.</span></span>
         <h1 id="page-title">Loan Outstanding</h1>
         <p>Search for outstanding loans and review loan details.</p>
       </section>

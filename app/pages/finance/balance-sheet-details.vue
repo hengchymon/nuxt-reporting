@@ -47,7 +47,7 @@ onMounted(() => { dateTo.value = todayReportDate() })
 
 <template>
   <section class="balance-report">
-    <header class="hero">
+    <header class="hero branded-header"><span class="banner-brand" aria-label="CRED Finance Ltd."><span class="banner-logo" aria-hidden="true"></span><span>CRED FINANCE LTD.</span></span>
       <h1>Balance Sheet Details</h1>
       <p>Review detailed account balances for a reporting date.</p>
     </header>

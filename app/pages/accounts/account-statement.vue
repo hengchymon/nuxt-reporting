@@ -106,7 +106,7 @@ onMounted(() => { dateFrom.value = todayReportDate(); dateTo.value = todayReport
 
 <template>
   <section class="statement">
-    <header class="intro">
+    <header class="intro branded-header"><span class="banner-brand" aria-label="CRED Finance Ltd."><span class="banner-logo" aria-hidden="true"></span><span>CRED FINANCE LTD.</span></span>
       <h1>Account Statement១</h1>
       <p>View account transactions and balances for a selected period.</p>
     </header>

@@ -12,6 +12,7 @@ import Roles from './administration/roles.vue'
 import CreateUser from './administration/create-user.vue'
 import UserRoleAssignment from './administration/user-role-assignment.vue'
 import AuditLogs from './administration/audit-logs.vue'
+import ActiveLogins from './administration/active-logins.vue'
 import ExportHistory from './administration/export-history.vue'
 import ReportCatalogManagement from './administration/report-catalog-management.vue'
 import ConfiguredReport from './administration/configured-report.vue'
@@ -19,6 +20,19 @@ import ConfiguredReport from './administration/configured-report.vue'
 useSeoMeta({ title: 'Report catalog | Master Tool Reports' })
 
 const route = useRoute()
+const mainContent = ref<HTMLElement | null>(null)
+function scrollToContentTop() {
+  void nextTick(() => {
+    if (window.matchMedia('(max-width: 720px)').matches) window.scrollTo({ top: 0 })
+    else mainContent.value?.scrollTo({ top: 0 })
+  })
+}
+function scrollContentFromSidebar(event: WheelEvent) {
+  if (window.matchMedia('(max-width: 720px)').matches || !mainContent.value || event.ctrlKey) return
+  event.preventDefault()
+  const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? mainContent.value.clientHeight : 1
+  mainContent.value.scrollBy({ top: event.deltaY * multiplier, left: event.deltaX * multiplier })
+}
 const systemDate = ref('')
 const systemDateStatus = ref<'loading' | 'ready' | 'error' | 'idle'>('idle')
 const search = ref('')
@@ -30,6 +44,12 @@ type CatalogRow = { module_key: string; module_name: string; report_key: string;
 const catalogRows = ref<CatalogRow[]>([])
 const accessStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const signOutError = ref('')
+const { data: session } = await useFetch<{ user: { username: string; isAdmin: boolean; roleName: string | null } | null }>('/api/auth/session')
+const userRole = computed(() => {
+  const user = session.value?.user
+  if (!user) return ''
+  return user.isAdmin ? (user.roleName ? `Administrator · ${user.roleName}` : 'Administrator') : (user.roleName || 'No role assigned')
+})
 async function signOut() {
   signOutError.value = ''
   try {
@@ -95,11 +115,13 @@ const reportComponents = {
   '/create-user': CreateUser,
   '/user-role-assignment': UserRoleAssignment,
   '/audit-logs': AuditLogs,
+  '/active-logins': ActiveLogins,
   '/export-history': ExportHistory,
   '/report-catalog-management': ReportCatalogManagement
 }
 const selectedReport = computed(() => reportComponents[openReport.value as keyof typeof reportComponents])
-watch(() => route.query.module, () => { openReport.value = '' })
+watch(() => route.query.module, () => { openReport.value = ''; scrollToContentTop() })
+watch(openReport, scrollToContentTop)
 const availableCategories = computed(() => {
   if (!reportAccess.value) return []
   const defaults = new Map(reportCategories.flatMap(module => module.reports.map(report => [report.id, report] as const)))
@@ -150,7 +172,7 @@ const filteredCount = computed(() =>
 
 <template>
   <div class="portal">
-    <aside class="sidebar">
+    <aside class="sidebar" @wheel="scrollContentFromSidebar">
       <NuxtLink to="/" class="brand">
         <span class="brand-mark" aria-hidden="true">MT</span>
         <span>Master Tool Reports</span>
@@ -206,9 +228,13 @@ const filteredCount = computed(() =>
       </nav>
       <button class="sign-out" type="button" @click="signOut">Sign out</button>
       <p v-if="signOutError" class="sign-out-error" role="alert">{{ signOutError }}</p>
+      <footer v-if="session?.user" class="signed-in-user" aria-label="Signed-in user">
+        <span>Signed in as <strong>{{ session.user.username }}</strong></span>
+        <span>{{ userRole }}</span>
+      </footer>
     </aside>
 
-    <main class="main">
+    <main ref="mainContent" class="main">
       <template v-if="customReport">
         <button class="back-to-reports" type="button" @click="openReport = ''">← Back to reports</button>
         <ConfiguredReport :key="selectedDatabase + customReport.report_key" :report-key="customReport.report_key" :report-name="customReport.display_name" />
@@ -218,7 +244,7 @@ const filteredCount = computed(() =>
         <component :is="selectedReport" :key="selectedDatabase" embedded @catalog-changed="refreshCatalog" />
       </template>
       <template v-else>
-      <header class="page-header">
+      <header class="page-header branded-header"><span class="banner-brand" aria-label="CRED Finance Ltd."><span class="banner-logo" aria-hidden="true"></span><span>CRED FINANCE LTD.</span></span>
         <div class="page-heading">
           <h1>{{ isAdministration ? 'Administration' : category?.name ?? 'Report catalog' }}</h1>
           <p v-if="isAdministration">Manage access and reporting operations as each tool becomes available.</p>
@@ -229,7 +255,7 @@ const filteredCount = computed(() =>
 
       <ul v-if="isAdministration" class="card-grid admin-grid">
         <li v-for="item in administrationItems" :key="item.name" class="card">
-          <span class="status">{{ ['Create User', 'Roles', 'Report access / roles', 'Audit logs', 'Export history', 'Report catalog management'].includes(item.name) ? 'Setup' : 'Planned' }}</span>
+          <span class="status">{{ ['Create User', 'Roles', 'Report access / roles', 'Active logins', 'Audit logs', 'Export history', 'Report catalog management'].includes(item.name) ? 'Setup' : 'Planned' }}</span>
           <h2>{{ item.name }}</h2>
           <p>{{ item.description }}</p>
           <button v-if="item.name === 'Roles'" type="button" class="open-preview" @click="openReport = '/roles'">Roles <span aria-hidden="true">→</span></button>
@@ -237,6 +263,7 @@ const filteredCount = computed(() =>
           <button v-else-if="item.name === 'Report access / roles'" type="button" class="open-preview" @click="openReport = '/user-role-assignment'">Assign role <span aria-hidden="true">→</span></button>
           <button v-else-if="item.name === 'Export history'" type="button" class="open-preview" @click="openReport = '/export-history'">Export history <span aria-hidden="true">→</span></button>
           <button v-else-if="item.name === 'Audit logs'" type="button" class="open-preview" @click="openReport = '/audit-logs'">Audit logs <span aria-hidden="true">→</span></button>
+          <button v-else-if="item.name === 'Active logins'" type="button" class="open-preview" @click="openReport = '/active-logins'">Active logins <span aria-hidden="true">→</span></button>
           <button v-else-if="item.name === 'Report catalog management'" type="button" class="open-preview" @click="openReport = '/report-catalog-management'">Manage catalog <span aria-hidden="true">→</span></button>
         </li>
       </ul>
@@ -288,22 +315,29 @@ const filteredCount = computed(() =>
 <style scoped>
 .portal {
   display: grid;
+  width: 100%;
   grid-template-columns: 248px minmax(0, 1fr);
-  min-height: 100vh;
+  grid-template-rows: minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .sidebar {
-  position: sticky;
-  top: 0;
-  align-self: start;
-  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  box-sizing: border-box;
   overflow-y: auto;
   padding: 23px 16px;
   background: #142e3c;
   color: #dce8ec;
 }
-.sign-out { margin: 22px 8px 0; padding: 8px 12px; border: 1px solid #86a9ab; border-radius: 7px; color: white; background: transparent; cursor: pointer; }
+.sign-out { align-self: flex-start; margin: 22px 8px 0; padding: 8px 12px; border: 1px solid #86a9ab; border-radius: 7px; color: white; background: transparent; cursor: pointer; }
 .sign-out-error { margin: 8px; color: #ffd3cc; font-size: .8rem; }
+.signed-in-user { position: sticky; bottom: -23px; display: grid; gap: 3px; flex-shrink: 0; margin: auto 0 -23px; padding: 20px 8px 23px; background: #142e3c; color: #b3cbd0; font-size: .8rem; overflow-wrap: anywhere; }
+.signed-in-user strong { color: white; }
 
 .brand {
   display: flex;
@@ -419,6 +453,11 @@ const filteredCount = computed(() =>
 }
 
 .main {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
   margin-inline: auto;
@@ -436,6 +475,7 @@ const filteredCount = computed(() =>
     radial-gradient(ellipse at 106% -35%, #258477 0%, transparent 65%),
     linear-gradient(115deg, #112938, #123f43);
 }
+
 
 h1, h2, h3, p {
   margin: 0;
@@ -599,6 +639,10 @@ a:focus-visible, input:focus-visible, button:focus-visible {
 @media (max-width: 720px) {
   .portal {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
   }
 
   .sidebar {
@@ -606,6 +650,8 @@ a:focus-visible, input:focus-visible, button:focus-visible {
     height: auto;
     padding: 16px;
   }
+
+  .signed-in-user { position: static; margin: 0; padding-bottom: 0; }
 
   .brand {
     margin-bottom: 16px;
@@ -633,6 +679,8 @@ a:focus-visible, input:focus-visible, button:focus-visible {
   }
 
   .main {
+    height: auto;
+    overflow: visible;
     padding: 20px 16px 40px;
   }
 }

@@ -29,7 +29,7 @@ onMounted(load)
 </script>
 <template>
   <section class="history">
-    <header class="hero"><h1>Export history</h1><p>Review Excel files prepared by users.</p></header>
+    <header class="hero branded-header"><span class="banner-brand" aria-label="CRED Finance Ltd."><span class="banner-logo" aria-hidden="true"></span><span>CRED FINANCE LTD.</span></span><h1>Export history</h1><p>Review Excel files prepared by users.</p></header>
     <section class="panel">
       <form class="filters" @submit.prevent="applyFilters">
         <label>Username<input v-model="username" maxlength="64" placeholder="All users"></label>

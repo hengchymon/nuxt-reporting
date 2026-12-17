@@ -42,7 +42,7 @@ onMounted(load)
 </script>
 <template>
   <section class="audit">
-    <header class="hero"><h1>Audit logs</h1><p>Review sign-ins, report requests, and administration changes.</p></header>
+    <header class="hero branded-header"><span class="banner-brand" aria-label="CRED Finance Ltd."><span class="banner-logo" aria-hidden="true"></span><span>CRED FINANCE LTD.</span></span><h1>Audit logs</h1><p>Review sign-ins, report requests, and administration changes.</p></header>
     <section class="panel">
       <form class="filters" @submit.prevent="applyFilters">
         <label>Username<input v-model="username" maxlength="64" placeholder="All users"></label>

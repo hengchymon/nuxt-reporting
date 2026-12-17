@@ -44,7 +44,7 @@ onMounted(load)
 </script>
 <template>
   <section class="assignment">
-    <header class="hero"><h1>Report access / roles</h1><p>Select a user and assign a named role.</p></header>
+    <header class="hero branded-header"><span class="banner-brand" aria-label="CRED Finance Ltd."><span class="banner-logo" aria-hidden="true"></span><span>CRED FINANCE LTD.</span></span><h1>Report access / roles</h1><p>Select a user and assign a named role.</p></header>
     <p class="notice">Assignments are saved, but report APIs do not yet enforce role or branch access.</p>
     <section class="panel">
       <h2>Assign role to user</h2>

@@ -145,7 +145,7 @@ onMounted(loadRoles)
 </script>
 <template>
   <section class="roles">
-    <header class="hero"><h1>Roles</h1><p>Create and view named roles.</p></header>
+    <header class="hero branded-header"><span class="banner-brand" aria-label="CRED Finance Ltd."><span class="banner-logo" aria-hidden="true"></span><span>CRED FINANCE LTD.</span></span><h1>Roles</h1><p>Create and view named roles.</p></header>
     <p class="notice">Assignments are saved, but report APIs do not yet enforce role or branch access.</p>
     <div class="grid">
       <section class="panel">

@@ -67,7 +67,7 @@ async function exportExcel() {
 }
 </script>
 <template>
-  <section class="report"><header><h1>{{ reportName }}</h1><p>Configured report</p></header>
+  <section class="report"><header class="branded-header"><span class="banner-brand" aria-label="CRED Finance Ltd."><span class="banner-logo" aria-hidden="true"></span><span>CRED FINANCE LTD.</span></span><h1>{{ reportName }}</h1><p>Configured report</p></header>
     <form class="panel" @submit.prevent="run">
       <h2>Report filters</h2>
       <div v-if="requiredFilters.length" class="filters"><label v-for="filter in requiredFilters" :key="filter.key">{{ filter.label }}<input v-model="values[filter.key]" required :type="filter.type === 'integer' ? 'number' : filter.type" maxlength="255"></label></div>

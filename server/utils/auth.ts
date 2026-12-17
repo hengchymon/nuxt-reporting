@@ -22,10 +22,10 @@ export async function sessionUser(event: H3Event) {
   const token = getCookie(event, cookieName)
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null
   const result = await authPool().query(
-    'SELECT u.id, u.username, u.is_admin FROM reporting_sessions s JOIN reporting_users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active = true',
+    'SELECT u.id, u.username, u.is_admin, r.name AS role_name FROM reporting_sessions s JOIN reporting_users u ON u.id = s.user_id LEFT JOIN reporting_roles r ON r.id = u.role_id WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active = true',
     [hashToken(token)]
   )
-  return result.rows[0] ? { id: String(result.rows[0].id), username: result.rows[0].username as string, isAdmin: result.rows[0].is_admin === true } : null
+  return result.rows[0] ? { id: String(result.rows[0].id), username: result.rows[0].username as string, isAdmin: result.rows[0].is_admin === true, roleName: result.rows[0].role_name as string | null } : null
 }
 export async function createSession(event: H3Event, userId: string) {
   const old = getCookie(event, cookieName)
