@@ -19,8 +19,9 @@ const primaryFilters = enquiryFilters.filter(filter => primaryKeys.has(filter.ke
 const additionalFilters = enquiryFilters.filter(filter => !primaryKeys.has(filter.key))
 const filters = reactive<Partial<Record<FilterKey, string>>>({ branchCode: 'ALL', currencyCode: '%' })
 const { branchAccess, branchError, defaultBranch } = useReportBranches('credit-management')
-watch(defaultBranch, value => { filters.branchCode = value }, { immediate: true })
+watch([branchAccess, () => filters.branchCode], ([access]) => { if (access && !(access.isAdmin && filters.branchCode === 'ALL') && !access.branches.some(branch => branch.code === filters.branchCode)) filters.branchCode = defaultBranch.value })
 onMounted(() => { filters.dateFrom = todayReportDate(); filters.dateTo = todayReportDate() })
+useRememberReportFilters('credit-management', filters, undefined, enquiryFilters.map(filter => filter.key))
 // Result rows are immutable: avoid creating a reactive proxy for every cell.
 const result = shallowRef<EnquiryResult | null>(null)
 const pageSize = 1000

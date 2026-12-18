@@ -6,6 +6,8 @@ const filters = ref<Filter[]>([])
 const requiredFilters = computed(() => filters.value.filter(filter => filter.required))
 const optionalFilters = computed(() => filters.value.filter(filter => !filter.required))
 const values = reactive<Record<string,string>>({})
+const filtersReady = ref(false)
+useRememberReportFilters(props.reportKey, values, filtersReady)
 const result = shallowRef<{ columns: string[]; rows: Record<string, unknown>[] } | null>(null)
 const error = ref('')
 const busy = ref(false)
@@ -20,6 +22,7 @@ onMounted(async () => {
     if (!response.definition) throw new Error('Missing definition')
     filters.value = response.definition.filters
     for (const filter of filters.value) values[filter.key] = filter.defaultValue
+    filtersReady.value = true
   } catch { error.value = 'Unable to load the report definition.' }
 })
 async function run() {

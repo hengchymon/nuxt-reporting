@@ -1,10 +1,9 @@
 import { getReportingPool } from '../utils/database'
 
-const loopbackHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i
-
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'Cache-Control', 'no-store')
-  if (!import.meta.dev || !loopbackHost.test(getRequestHost(event))) throw createError({ statusCode: 403, statusMessage: 'Local development access required.' })
+  if (!import.meta.dev) throw createError({ statusCode: 403, statusMessage: 'Development access required.' })
+  if (!event.context.reportUser) throw createError({ statusCode: 401, statusMessage: 'Sign in required.' })
   const databaseId = getRequestHeader(event, 'x-report-database')
   if (!databaseId) throw createError({ statusCode: 400, statusMessage: 'Select a database.' })
   try {

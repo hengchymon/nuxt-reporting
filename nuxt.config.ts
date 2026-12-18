@@ -8,7 +8,7 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-01-01',
   nitro: {
     preset: 'node-server',
-    devHandlers: ['/api/reports/customer-enquiry', '/api/reports/credit-management', '/api/reports/account-statement', '/api/reports/loan-disbursements', '/api/system-date'].map(route => ({
+    devHandlers: ['/api/reports/customer-enquiry', '/api/reports/credit-management', '/api/reports/account-statement', '/api/reports/loan-disbursements'].map(route => ({
       route,
       handler: defineEventHandler((event) => {
         // Check the front listener before Nitro proxies the request to its worker.

@@ -102,6 +102,7 @@ function printStatement() {
   })
 }
 onMounted(() => { dateFrom.value = todayReportDate(); dateTo.value = todayReportDate() })
+useRememberReportFilters('account-statements', reactive({ accountId, dateFrom, dateTo, currency }))
 </script>
 
 <template>

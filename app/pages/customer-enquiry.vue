@@ -20,6 +20,7 @@ const primaryFilters = enquiryFilters.filter(filter => primaryKeys.has(filter.ke
 const additionalFilters = enquiryFilters.filter(filter => !primaryKeys.has(filter.key))
 const filters = reactive<Partial<Record<FilterKey, string>>>({})
 onMounted(() => { filters.birthDate = todayReportDate() })
+useRememberReportFilters('customer-enquiry', filters, undefined, enquiryFilters.map(filter => filter.key))
 // Result rows are immutable: avoid creating a reactive proxy for every cell.
 const result = shallowRef<EnquiryResult | null>(null)
 const pageSize = 1000

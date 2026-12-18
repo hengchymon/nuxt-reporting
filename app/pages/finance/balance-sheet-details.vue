@@ -7,7 +7,7 @@ useSeoMeta({ title: 'Balance Sheet Details | Master Tool Reports' })
 
 const branchCode = ref('ALL')
 const { branchAccess, branchError, defaultBranch } = useReportBranches('balance-sheet-details')
-watch(defaultBranch, value => { branchCode.value = value }, { immediate: true })
+watch([branchAccess, branchCode], ([access]) => { if (access && !(access.isAdmin && branchCode.value === 'ALL') && !access.branches.some(branch => branch.code === branchCode.value)) branchCode.value = defaultBranch.value })
 const basedCurrency = ref('0')
 const currencyCode = ref('%')
 const dateTo = ref('')
@@ -43,6 +43,7 @@ async function runReport() {
 }
 watch(selectedDatabase, () => { result.value = null; errorMessage.value = '' })
 onMounted(() => { dateTo.value = todayReportDate() })
+useRememberReportFilters('balance-sheet-details', reactive({ branchCode, basedCurrency, currencyCode, dateTo, columnStyle, adjustment, amountType, entryDate }))
 </script>
 
 <template>
