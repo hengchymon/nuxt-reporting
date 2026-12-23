@@ -111,6 +111,7 @@ export const administrationItems: { name: string; description: string }[] = [
   { name: 'Roles', description: 'Create and view named roles.' },
   { name: 'Report access / roles', description: 'Assign named roles to reporting users.' },
   { name: 'Active logins', description: 'Review users with active sessions.' },
+  { name: 'Results font size', description: 'Adjust report result text size.' },
   { name: 'Export history', description: 'Review export jobs and their status.' },
   { name: 'Audit logs', description: 'Review report access and export activity.' },
   { name: 'Report catalog management', description: 'Maintain report names, categories, and availability.' }

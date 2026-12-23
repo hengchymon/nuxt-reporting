@@ -1,7 +1,6 @@
 import sql from 'mssql'
 import { getReportingPool } from '../../utils/database'
 
-const loopbackHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i
 
 function validDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '1753-01-01') return false
@@ -11,7 +10,7 @@ function validDate(value: unknown): value is string {
 
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'Cache-Control', 'no-store')
-  if (!import.meta.dev || !loopbackHost.test(getRequestHost(event))) throw createError({ statusCode: 403, statusMessage: 'Local development access required.' })
+  if (!import.meta.dev) throw createError({ statusCode: 403, statusMessage: 'Development access required.' })
   if (getRequestHeader(event, 'content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') throw createError({ statusCode: 415, statusMessage: 'Expected JSON.' })
   const body = await readBody<unknown>(event)
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw createError({ statusCode: 400, statusMessage: 'Expected a filter object.' })

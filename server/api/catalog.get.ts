@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
   if (!databaseId || !configuredDatabases().some(database => database.id === databaseId)) throw createError({ statusCode: 400, statusMessage: 'Select a reporting database.' })
   try {
     const result = await authPool().query(
-      `SELECT m.module_key, m.display_name AS module_name, r.report_key, r.display_name, r.description, ($1::boolean AND EXISTS (SELECT 1 FROM reporting_custom_reports c WHERE c.report_key=r.report_key AND c.database_id=$3)) AS custom
+      `SELECT m.module_key, m.display_name AS module_name, r.report_key, r.display_name, r.description, ($1::boolean AND EXISTS (SELECT 1 FROM reporting_custom_reports c WHERE c.report_key=r.report_key AND c.database_id IN ($3, '*'))) AS custom
        FROM reporting_reports r JOIN reporting_modules m ON m.module_key=r.module_key AND m.active
        WHERE r.active AND ($1::boolean OR EXISTS (
          SELECT 1 FROM reporting_users u

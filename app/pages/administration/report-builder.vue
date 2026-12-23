@@ -7,6 +7,7 @@ const selectedDatabase = useState('report-database', () => '')
 const key = ref('')
 const procedureName = ref('')
 const filters = ref<Filter[]>([])
+const applyToAll = ref(false)
 const message = ref('')
 const busy = ref(false)
 const loadingParameters = ref(false)
@@ -44,16 +45,18 @@ async function loadParameters() {
     filters.value = [...result.filters.map(filter => existing.get(filter.parameter.toLowerCase()) ?? filter), ...extra]
     message.value = `Loaded ${result.filters.length} parameter(s). Review labels, required settings, and defaults before saving.${extra.length ? ' Existing unmatched filters were kept; remove any you no longer need.' : ''}`
   } catch (error) {
-    message.value = (error as { data?: { statusMessage?: string } }).data?.statusMessage || 'Unable to load procedure parameters.'
+    const failure = error as { statusCode?: number; statusMessage?: string; data?: { statusMessage?: string; message?: string } }
+    message.value = failure.data?.statusMessage || failure.statusMessage || failure.data?.message || 'Unable to load procedure parameters. Check the selected database and server log.'
   } finally { loadingParameters.value = false }
 }
 async function save() {
   if (busy.value) return
+  if (applyToAll.value && !window.confirm('Apply this definition to every configured database? Existing definitions for this report will be replaced.')) return
   busy.value = true; message.value = ''
   try {
-    await $fetch('/api/admin/custom-report', { method: 'PUT', body: { reportKey: key.value, databaseId: selectedDatabase.value, procedureName: procedureName.value, filters: filters.value }, retry: 0 })
+    const response = await $fetch<{ databaseCount: number }>('/api/admin/custom-report', { method: 'PUT', body: { reportKey: key.value, databaseId: selectedDatabase.value, procedureName: procedureName.value, filters: filters.value, applyToAll: applyToAll.value }, retry: 0 })
     emit('saved')
-    message.value = 'Report definition saved. Return to the catalog to run it.'
+    message.value = applyToAll.value ? `Report definition saved for all ${response.databaseCount} configured databases.` : 'Report definition saved for the selected database.'
   } catch (error) { message.value = (error as {data?: {statusMessage?: string}}).data?.statusMessage || 'Unable to save the report definition.' }
   finally { busy.value = false }
 }
@@ -61,7 +64,7 @@ async function save() {
 <template>
   <section class="panel">
     <h2>Configure report procedure and filters</h2>
-    <p>First add the report above, then select it here. Definitions apply to the selected database. Configured reports are available to administrators.</p>
+    <p>First add the report above, then select it here. Configured reports are available to administrators.</p>
     <form @submit.prevent="save">
       <div class="grid"><label>Report<select v-model="key" required><option value="">Select report</option><option v-for="item in props.reports" :key="item.report_key" :value="item.report_key">{{ item.display_name }}</option></select></label>
       <label>Procedure (schema.name)<input v-model="procedureName" placeholder="dbo.report_name" required></label></div>
@@ -74,6 +77,8 @@ async function save() {
         <label>Default value<input v-model="filter.defaultValue" :type="filter.type === 'date' ? 'date' : 'text'"></label>
         <label class="check"><input v-model="filter.required" type="checkbox"> Required</label><button type="button" class="secondary" @click="filters.splice(index, 1)">Remove</button>
       </div>
+      <label class="check"><input v-model="applyToAll" type="checkbox"> Apply to all databases</label>
+      <p v-if="applyToAll">The procedure and filters must be compatible with each database. Existing definitions will be replaced.</p>
       <button type="submit" :disabled="busy || !selectedDatabase">{{ busy ? 'Saving…' : 'Save definition' }}</button>
       <p v-if="message" role="status">{{ message }}</p>
     </form>

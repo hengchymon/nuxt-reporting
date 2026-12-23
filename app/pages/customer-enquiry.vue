@@ -211,10 +211,11 @@ async function runEnquiry() {
       <section class="card results" aria-labelledby="results-title" :aria-busy="busy">
         <header class="results-header">
           <h2 id="results-title">Results</h2>
-          <label v-if="result?.rows.length" class="column-toggle">
-            <input v-model="showAllColumns" type="checkbox">
-            Show all columns
-          </label>
+          <nav v-if="result?.rows.length && !busy && !requestFailed" class="pagination" aria-label="Result pages">
+            <button class="secondary" type="button" :disabled="page === 1" @click="page--">Previous</button>
+            <span aria-live="polite">Page {{ page }} of {{ pageCount }}</span>
+            <button class="secondary" type="button" :disabled="page >= pageCount" @click="page++">Next</button>
+          </nav>
         </header>
 
         <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
@@ -230,11 +231,7 @@ async function runEnquiry() {
           <p v-if="result.truncated" class="limit-note" role="status">
             More records match. Add filters to narrow the results.
           </p>
-          <nav class="pagination" aria-label="Result pages">
-            <button class="secondary" type="button" :disabled="page === 1" @click="page--">Previous</button>
-            <span aria-live="polite">Page {{ page }} of {{ pageCount }}</span>
-            <button class="secondary" type="button" :disabled="page >= pageCount" @click="page++">Next</button>
-          </nav>
+          <div class="column-toggle-row"><label class="column-toggle"><input v-model="showAllColumns" type="checkbox"> Show all columns</label></div>
           <div class="table-wrap" tabindex="0" role="region" aria-label="Customer Enquiry results table">
             <table>
               <thead>
@@ -476,7 +473,8 @@ a:focus-visible, input:focus-visible, select:focus-visible, button:focus-visible
   margin-bottom: 12px;
 }
 
-.pagination { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: .875rem; }
+.pagination { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 0; font-size: .875rem; }
+.column-toggle-row { display: flex; justify-content: flex-end; margin: 8px 0; }
 .export-button { min-height: 36px; padding: 6px 12px; margin-left: auto; }
 .pagination button { min-height: 36px; padding: 6px 12px; }
 .pagination button:disabled { cursor: not-allowed; }

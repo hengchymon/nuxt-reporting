@@ -247,6 +247,11 @@ async function runEnquiry() {
       <section class="card results" aria-labelledby="results-title" :aria-busy="busy">
         <header class="results-header">
           <h2 id="results-title">Results</h2>
+          <nav v-if="result?.rows.length && !busy && !requestFailed" class="pagination" aria-label="Result pages">
+            <button class="secondary" type="button" :disabled="page === 1" @click="page--">Previous</button>
+            <span aria-live="polite">Page {{ page }} of {{ pageCount }}</span>
+            <button class="secondary" type="button" :disabled="page >= pageCount" @click="page++">Next</button>
+          </nav>
         </header>
 
         <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
@@ -262,11 +267,6 @@ async function runEnquiry() {
           <p v-if="result.truncated" class="limit-note" role="status">
             More records match. Add filters to narrow the results.
           </p>
-          <nav class="pagination" aria-label="Result pages">
-            <button class="secondary" type="button" :disabled="page === 1" @click="page--">Previous</button>
-            <span aria-live="polite">Page {{ page }} of {{ pageCount }}</span>
-            <button class="secondary" type="button" :disabled="page >= pageCount" @click="page++">Next</button>
-          </nav>
           <div class="table-wrap" tabindex="0" role="region" aria-label="Loan Disbursements results table">
             <table>
               <thead>
@@ -547,6 +547,7 @@ summary:focus-visible,
 
 .results-header {
   justify-content: space-between;
+  gap: 16px;
   margin-bottom: 12px;
 }
 
@@ -556,7 +557,7 @@ summary:focus-visible,
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 12px;
+  margin-top: 0;
   font-size: .875rem;
 }
 

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatReportDate, toIsoDate } from '#shared/report-dates'
+import ReportDateInput from '../../components/ReportDateInput.vue'
 type Filter = { key: string; label: string; type: 'text'|'date'|'integer'; required: boolean; defaultValue: string }
 const props = defineProps<{ reportKey: string; reportName: string }>()
 const database = useState('report-database', () => '')
@@ -8,7 +10,11 @@ const optionalFilters = computed(() => filters.value.filter(filter => !filter.re
 const values = reactive<Record<string,string>>({})
 const filtersReady = ref(false)
 useRememberReportFilters(props.reportKey, values, filtersReady)
-const result = shallowRef<{ columns: string[]; rows: Record<string, unknown>[] } | null>(null)
+const result = shallowRef<{ columns: string[]; dateColumns?: string[]; rows: Record<string, unknown>[] } | null>(null)
+function formatCell(value: unknown, column: string, dateColumns: string[] = []) {
+  if (dateColumns.includes(column) && typeof value === 'string') return formatReportDate(value)
+  return value
+}
 const error = ref('')
 const busy = ref(false)
 const exporting = ref(false)
@@ -27,9 +33,20 @@ onMounted(async () => {
 })
 async function run() {
   if (busy.value || exporting.value) return
+  for (const filter of filters.value) {
+    if (filter.type !== 'date') continue
+    const value = (values[filter.key] ?? '').trim()
+    const iso = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : toIsoDate(value)
+    if ((filter.required && !value) || (value && (!iso || !toIsoDate(String(formatReportDate(iso)))))) {
+      error.value = `Enter a valid ${filter.label} in dd/mm/yyyy format.`
+      return
+    }
+  }
   exportError.value = ''
   busy.value = true; error.value = ''; result.value = null; page.value = 1
-  try { result.value = await $fetch('/api/custom-report', {method:'POST', headers:{'x-report-database': database.value}, body:{reportKey:props.reportKey,values}, retry:0}) }
+  const requestValues = { ...values }
+  for (const filter of filters.value) if (filter.type === 'date' && requestValues[filter.key] && !/^\d{4}-\d{2}-\d{2}$/.test(requestValues[filter.key]!)) requestValues[filter.key] = toIsoDate(requestValues[filter.key]!) ?? ''
+  try { result.value = await $fetch('/api/custom-report', {method:'POST', headers:{'x-report-database': database.value}, body:{reportKey:props.reportKey,values:requestValues}, retry:0}) }
   catch (e) { error.value = (e as {data?: {statusMessage?: string}}).data?.statusMessage || 'Unable to run this report.' }
   finally { busy.value = false }
 }
@@ -51,7 +68,7 @@ async function exportExcel() {
       sheet.columns.forEach(column => { column.width = 20 })
       for (const row of current.rows.slice(start, start + maxRows)) {
         sheet.addRow(current.columns.map(column => {
-          const value = row[column]
+          const value = formatCell(row[column], column, current.dateColumns)
           return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? value : null
         }))
       }
@@ -73,11 +90,11 @@ async function exportExcel() {
   <section class="report"><header class="branded-header"><span class="banner-brand" aria-label="CRED Finance Ltd."><span class="banner-logo" aria-hidden="true"></span><span>CRED FINANCE LTD.</span></span><h1>{{ reportName }}</h1><p>Configured report</p></header>
     <form class="panel" @submit.prevent="run">
       <h2>Report filters</h2>
-      <div v-if="requiredFilters.length" class="filters"><label v-for="filter in requiredFilters" :key="filter.key">{{ filter.label }}<input v-model="values[filter.key]" required :type="filter.type === 'integer' ? 'number' : filter.type" maxlength="255"></label></div>
-      <details v-if="optionalFilters.length" class="more-filters"><summary>More filters</summary><div class="filters"><label v-for="filter in optionalFilters" :key="filter.key">{{ filter.label }}<input v-model="values[filter.key]" :type="filter.type === 'integer' ? 'number' : filter.type" maxlength="255"></label></div></details>
+      <div v-if="requiredFilters.length" class="filters"><label v-for="filter in requiredFilters" :key="filter.key">{{ filter.label }}<ReportDateInput v-if="filter.type === 'date'" :model-value="String(formatReportDate(values[filter.key]) ?? '')" :name="filter.key" :label="filter.label" @update:model-value="values[filter.key] = $event" /><input v-else v-model="values[filter.key]" required :type="filter.type === 'integer' ? 'number' : 'text'" maxlength="255"></label></div>
+      <details v-if="optionalFilters.length" class="more-filters"><summary>More filters</summary><div class="filters"><label v-for="filter in optionalFilters" :key="filter.key">{{ filter.label }}<ReportDateInput v-if="filter.type === 'date'" :model-value="String(formatReportDate(values[filter.key]) ?? '')" :name="filter.key" :label="filter.label" @update:model-value="values[filter.key] = $event" /><input v-else v-model="values[filter.key]" :type="filter.type === 'integer' ? 'number' : 'text'" maxlength="255"></label></div></details>
       <div class="actions"><button :disabled="busy || exporting">{{ busy ? 'Running…' : 'Run report' }}</button><button v-if="result?.rows.length" type="button" class="export" :disabled="busy || exporting" @click="exportExcel">{{ exporting ? 'Preparing Excel…' : 'Export to Excel' }}</button></div><p v-if="error" role="alert">{{ error }}</p><p v-if="exportError" role="alert">{{ exportError }}</p>
     </form>
-    <section v-if="result" class="panel"><h2>Results</h2><p>{{ result.rows.length }} results</p><div class="paging"><button :disabled="page <= 1" @click="page--">Previous</button> Page {{ page }} of {{ pageCount }} <button :disabled="page >= pageCount" @click="page++">Next</button></div><div class="table" role="region" aria-label="Report results" tabindex="0"><table><thead><tr><th v-for="column in result.columns" :key="column">{{ column }}</th></tr></thead><tbody><tr v-for="(row,index) in visible" :key="index"><td v-for="column in result.columns" :key="column">{{ row[column] ?? '—' }}</td></tr></tbody></table></div></section>
+    <section v-if="result" class="panel"><h2>Results</h2><p>{{ result.rows.length }} results</p><div class="paging"><button :disabled="page <= 1" @click="page--">Previous</button> Page {{ page }} of {{ pageCount }} <button :disabled="page >= pageCount" @click="page++">Next</button></div><div class="table" role="region" aria-label="Report results" tabindex="0"><table><thead><tr><th v-for="column in result.columns" :key="column">{{ column }}</th></tr></thead><tbody><tr v-for="(row,index) in visible" :key="index"><td v-for="column in result.columns" :key="column">{{ formatCell(row[column], column, result.dateColumns) ?? '—' }}</td></tr></tbody></table></div></section>
   </section>
 </template>
 <style scoped>

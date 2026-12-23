@@ -12,6 +12,7 @@ import Roles from './administration/roles.vue'
 import CreateUser from './administration/create-user.vue'
 import UserRoleAssignment from './administration/user-role-assignment.vue'
 import AuditLogs from './administration/audit-logs.vue'
+import ResultFontSize from './administration/result-font-size.vue'
 import ActiveLogins from './administration/active-logins.vue'
 import ExportHistory from './administration/export-history.vue'
 import ReportCatalogManagement from './administration/report-catalog-management.vue'
@@ -37,6 +38,11 @@ const systemDate = ref('')
 const systemDateStatus = ref<'loading' | 'ready' | 'error' | 'idle'>('idle')
 const search = ref('')
 const previewOnly = ref(false)
+const catalogView = ref<'grid' | 'list'>('grid')
+onMounted(() => {
+  try { if (localStorage.getItem('report-catalog-view') === 'list') catalogView.value = 'list' } catch {}
+  watch(catalogView, value => { try { localStorage.setItem('report-catalog-view', value) } catch {} })
+})
 const localDevelopment = import.meta.dev
 const selectedDatabase = useState('report-database', () => '')
 const reportAccess = ref<{ isAdmin: boolean; reports: string[] } | null>(null)
@@ -82,6 +88,11 @@ onMounted(() => {
 const { data: databases, error: databasesError } = await useFetch<{ id: string; label: string }[]>('/api/databases', { default: () => [] })
 watch(databases, items => { if (!items.some(item => item.id === selectedDatabase.value)) selectedDatabase.value = items[0]?.id ?? '' }, { immediate: true })
 const openReport = ref('')
+function openSidebarCatalog(event: MouseEvent) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  openReport.value = ''
+  scrollToContentTop()
+}
 const customReport = computed(() => catalogRows.value.find(row => row.custom && openReport.value === 'custom:' + row.report_key))
 onMounted(() => {
   watch(selectedDatabase, async (databaseId, _old, onCleanup) => {
@@ -115,6 +126,7 @@ const reportComponents = {
   '/create-user': CreateUser,
   '/user-role-assignment': UserRoleAssignment,
   '/audit-logs': AuditLogs,
+  '/result-font-size': ResultFontSize,
   '/active-logins': ActiveLogins,
   '/export-history': ExportHistory,
   '/report-catalog-management': ReportCatalogManagement
@@ -173,7 +185,7 @@ const filteredCount = computed(() =>
 <template>
   <div class="portal">
     <aside class="sidebar" @wheel="scrollContentFromSidebar">
-      <NuxtLink to="/" class="brand">
+      <NuxtLink to="/" class="brand" @click="openSidebarCatalog">
         <span class="brand-mark" aria-hidden="true">MT</span>
         <span>Master Tool Reports</span>
       </NuxtLink>
@@ -197,6 +209,7 @@ const filteredCount = computed(() =>
         <div class="nav-list">
           <NuxtLink
             to="/"
+            @click="openSidebarCatalog"
             :class="{ active: !category && !isAdministration }"
             :aria-current="!category && !isAdministration ? 'page' : undefined"
           >
@@ -206,6 +219,7 @@ const filteredCount = computed(() =>
             v-for="item in availableCategories"
             :key="item.id"
             :to="{ path: '/', query: { module: item.id } }"
+            @click="openSidebarCatalog"
             :class="{ active: category?.id === item.id }"
             :aria-current="category?.id === item.id ? 'page' : undefined"
           >
@@ -219,6 +233,7 @@ const filteredCount = computed(() =>
         <div class="nav-list">
           <NuxtLink
             :to="{ path: '/', query: { module: 'administration' } }"
+            @click="openSidebarCatalog"
             :class="{ active: isAdministration }"
             :aria-current="isAdministration ? 'page' : undefined"
           >
@@ -255,13 +270,14 @@ const filteredCount = computed(() =>
 
       <ul v-if="isAdministration" class="card-grid admin-grid">
         <li v-for="item in administrationItems" :key="item.name" class="card">
-          <span class="status">{{ ['Create User', 'Roles', 'Report access / roles', 'Active logins', 'Audit logs', 'Export history', 'Report catalog management'].includes(item.name) ? 'Setup' : 'Planned' }}</span>
+          <span class="status">{{ ['Create User', 'Roles', 'Report access / roles', 'Active logins', 'Results font size', 'Audit logs', 'Export history', 'Report catalog management'].includes(item.name) ? 'Setup' : 'Planned' }}</span>
           <h2>{{ item.name }}</h2>
           <p>{{ item.description }}</p>
           <button v-if="item.name === 'Roles'" type="button" class="open-preview" @click="openReport = '/roles'">Roles <span aria-hidden="true">→</span></button>
           <button v-else-if="item.name === 'Create User'" type="button" class="open-preview" @click="openReport = '/create-user'">Create User <span aria-hidden="true">→</span></button>
           <button v-else-if="item.name === 'Report access / roles'" type="button" class="open-preview" @click="openReport = '/user-role-assignment'">Assign role <span aria-hidden="true">→</span></button>
           <button v-else-if="item.name === 'Export history'" type="button" class="open-preview" @click="openReport = '/export-history'">Export history <span aria-hidden="true">→</span></button>
+          <button v-else-if="item.name === 'Results font size'" type="button" class="open-preview" @click="openReport = '/result-font-size'">Adjust font size <span aria-hidden="true">→</span></button>
           <button v-else-if="item.name === 'Audit logs'" type="button" class="open-preview" @click="openReport = '/audit-logs'">Audit logs <span aria-hidden="true">→</span></button>
           <button v-else-if="item.name === 'Active logins'" type="button" class="open-preview" @click="openReport = '/active-logins'">Active logins <span aria-hidden="true">→</span></button>
           <button v-else-if="item.name === 'Report catalog management'" type="button" class="open-preview" @click="openReport = '/report-catalog-management'">Manage catalog <span aria-hidden="true">→</span></button>
@@ -285,6 +301,10 @@ const filteredCount = computed(() =>
             {{ filteredCount }} {{ filteredCount === 1 ? 'report' : 'reports' }}
           </p>
         </div>
+        <div class="view-switch" aria-label="Report display">
+          <button type="button" :class="{ selected: catalogView === 'grid' }" :aria-pressed="catalogView === 'grid'" aria-label="Grid view" title="Grid view" @click="catalogView = 'grid'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg></button>
+          <button type="button" :class="{ selected: catalogView === 'list' }" :aria-pressed="catalogView === 'list'" aria-label="List view" title="List view" @click="catalogView = 'list'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h4v4H3zM9 5h12v2H9zM3 10h4v4H3zM9 11h12v2H9zM3 16h4v4H3zM9 17h12v2H9z"/></svg></button>
+        </div>
 
         <div v-if="groups.length === 0" class="empty">
           <h2>No matching reports</h2>
@@ -293,10 +313,10 @@ const filteredCount = computed(() =>
 
         <section v-for="group in groups" :key="group.id" class="report-group" :aria-labelledby="group.id">
           <h2 :id="group.id">{{ group.name }}</h2>
-          <ul class="card-grid">
+          <ul class="card-grid" :class="{ 'list-view': catalogView === 'list' }">
             <li v-for="report in group.reports" :key="report.id" class="card">
               <span class="status" :class="{ ready: report.path && (!report.localOnly || localDevelopment) }">
-                {{ report.path?.startsWith('custom:') ? 'Configured' : report.localOnly ? 'Local only' : report.preview ? 'Preview' : 'Planned' }}
+                {{ report.path?.startsWith('custom:') ? 'Configured' : report.localOnly ? 'Development' : report.preview ? 'Preview' : 'Planned' }}
               </span>
               <h3>{{ report.name }}</h3>
               <p>{{ report.description }}</p>
@@ -563,6 +583,15 @@ h1 {
   padding: 0;
   list-style: none;
 }
+.view-switch { display:flex; justify-content:flex-end; gap:4px; margin:-18px 0 12px; }
+.view-switch button { display:grid; place-items:center; width:34px; height:34px; padding:6px; border:1px solid #dce5ea; border-radius:6px; color:#71818a; background:white; cursor:pointer; }
+.view-switch button.selected { color:#e6ae00; background:#fff9e0; border-color:#e6c960; }
+.view-switch svg { width:20px; height:20px; fill:currentColor; }
+.card-grid.list-view { grid-template-columns:minmax(0,1fr); gap:8px; }
+.list-view .card { display:grid; grid-template-columns:90px minmax(180px, 260px) minmax(0, 1fr) auto; align-items:center; gap:12px; padding:12px 16px; }
+.list-view .card h3, .list-view .card p, .list-view .card .open-preview { margin:0; }
+.list-view .card .status { justify-self:start; }
+@media (max-width: 720px) { .list-view .card { grid-template-columns:minmax(0,1fr); gap:6px; } }
 
 .admin-grid {
   margin-top: 24px;

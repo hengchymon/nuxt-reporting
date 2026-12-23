@@ -3,7 +3,6 @@ import { enquiryColumns, enquiryFilters, type EnquiryResult, type EnquiryRow } f
 import { getReportingPool } from '../../utils/database'
 import { scopedLoanOutstanding } from '../../utils/loan-outstanding-scoped'
 
-const loopbackHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i
 // Set to a positive number to limit results, or null for unlimited results.
 const rowLimit: number | null = null
 type BoundFilter = (typeof enquiryFilters)[number] & { value: string }
@@ -29,9 +28,7 @@ function reportCell(value: unknown): string | number | null {
 export default defineEventHandler(async (event): Promise<EnquiryResult> => {
   setResponseHeader(event, 'Cache-Control', 'no-store')
 
-  if (!import.meta.dev || !loopbackHost.test(getRequestHost(event))) {
-    throw createError({ statusCode: 403, statusMessage: 'Local development access required.' })
-  }
+  if (!import.meta.dev) throw createError({ statusCode: 403, statusMessage: 'Development access required.' })
 
   const contentType = getRequestHeader(event, 'content-type')?.split(';')[0]?.trim().toLowerCase()
   if (contentType !== 'application/json') {

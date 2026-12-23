@@ -22,10 +22,14 @@ const primaryFilters = filterKeys.filter(key => primaryKeys.has(key))
 const additionalFilters = filterKeys.filter(key => !primaryKeys.has(key))
 const selectedDatabase = useState('report-database', () => '')
 const busy = ref(false)
+const exporting = ref(false)
+const exportError = ref('')
 const errorMessage = ref('')
 const result = shallowRef<{ columns: string[]; rows: Record<string, unknown>[]; title: Record<string, unknown> | null } | null>(null)
 
 async function runReport() {
+  if (busy.value || exporting.value) return
+  exportError.value = ''
   const date = toIsoDate(dateTo.value.trim())
   if (!date) { errorMessage.value = 'Enter a valid date in dd/mm/yyyy format.'; return }
   errorMessage.value = ''
@@ -41,7 +45,40 @@ async function runReport() {
     errorMessage.value = failure.data?.statusMessage || 'Unable to run Balance Sheet Details.'
   } finally { busy.value = false }
 }
-watch(selectedDatabase, () => { result.value = null; errorMessage.value = '' })
+async function exportExcel() {
+  const current = result.value
+  const database = selectedDatabase.value
+  if (!current?.rows.length || busy.value || exporting.value) return
+  exporting.value = true
+  exportError.value = ''
+  try {
+    const ExcelJS = await import('exceljs')
+    const workbook = new ExcelJS.Workbook()
+    const limit = 1_048_575
+    for (let start = 0; start < current.rows.length; start += limit) {
+      const sheet = workbook.addWorksheet(`Balance Sheet ${Math.floor(start / limit) + 1}`)
+      sheet.addRow(current.columns.map(column => column === 'AccIDAccName' ? 'Item Name' : column))
+      sheet.getRow(1).font = { bold: true }
+      sheet.views = [{ state: 'frozen', ySplit: 1 }]
+      sheet.columns.forEach(column => { column.width = 22 })
+      for (const row of current.rows.slice(start, start + limit)) sheet.addRow(current.columns.map(column => {
+        const value = row[column]
+        return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? value : null
+      }))
+    }
+    const bytes = await workbook.xlsx.writeBuffer()
+    try { await recordExcelExport('balance-sheet-details', database, current.rows.length) }
+    catch { exportError.value = 'The Excel file was prepared, but export history could not be recorded. Please try again.'; return }
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'balance-sheet-details.xlsx'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch { exportError.value = 'Could not create the Excel file. Try again.' }
+  finally { exporting.value = false }
+}
+watch(selectedDatabase, () => { result.value = null; errorMessage.value = ''; exportError.value = '' })
 onMounted(() => { dateTo.value = todayReportDate() })
 useRememberReportFilters('balance-sheet-details', reactive({ branchCode, basedCurrency, currencyCode, dateTo, columnStyle, adjustment, amountType, entryDate }))
 </script>
@@ -82,7 +119,8 @@ useRememberReportFilters('balance-sheet-details', reactive({ branchCode, basedCu
         </div>
       </details>
       <p v-if="errorMessage" class="notice" role="alert">{{ errorMessage }}</p>
-      <button type="submit" :disabled="busy">{{ busy ? 'Running report…' : 'Run report' }}</button>
+      <div class="actions"><button type="submit" :disabled="busy || exporting">{{ busy ? 'Running report…' : 'Run report' }}</button><button v-if="result?.rows.length" type="button" class="export-button" :disabled="busy || exporting" @click="exportExcel">{{ exporting ? 'Preparing Excel…' : 'Export to Excel' }}</button></div>
+      <p v-if="exportError" class="notice" role="alert">{{ exportError }}</p>
     </form>
     <section v-if="result" class="panel">
       <h2>Balance Sheet Details</h2>
@@ -115,6 +153,8 @@ details { margin-top: 14px; }
 summary { margin-bottom: 12px; color: #125f53; font-size: .875rem; font-weight: 700; cursor: pointer; }
 .notice { color: #855017; font-size: .875rem; }
 button { padding: 9px 13px; border: 0; border-radius: 8px; color: white; background: #729e96; }
+.actions { display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+.export-button { color:#15343c; background:white; border:1px solid #8ca4ac; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: .875rem; }
 th, td { padding: 7px 8px; border-bottom: 1px solid #d8e2e7; text-align: left; white-space: pre-wrap; }

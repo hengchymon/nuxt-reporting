@@ -39,7 +39,11 @@ export default defineEventHandler(async (event) => {
     return { filters }
   } catch (error) {
     if ([400, 404, 422].includes((error as { statusCode?: number }).statusCode ?? 0)) throw error
-    console.error('Procedure metadata lookup failed', { code: (error as { code?: string }).code })
-    throw createError({ statusCode: 503, statusMessage: 'Unable to read procedure parameters. Check the database connection and metadata permissions.' })
+    const code = (error as { code?: string }).code
+    console.error('Procedure metadata lookup failed', { databaseId, code })
+    const message = code === 'ELOGIN' ? 'The selected database rejected its SQL Server login. Check its username and password.'
+      : code === 'ETIMEOUT' || code === 'ESOCKET' || code === 'ECONNCLOSED' ? 'Cannot reach the selected database. Check the server, port, and network connection.'
+        : 'Unable to read procedure parameters. Check the selected database connection and metadata permissions.'
+    throw createError({ statusCode: 503, statusMessage: message })
   }
 })

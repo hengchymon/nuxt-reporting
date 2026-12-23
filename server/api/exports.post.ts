@@ -5,7 +5,8 @@ const files: Record<string, string> = {
   'customer-enquiry': 'customer-enquiry.xlsx',
   'loan-outstanding': 'loan-outstanding.xlsx',
   'credit-management': 'credit-management.xlsx',
-  'loan-disbursements': 'loan-disbursements.xlsx'
+  'loan-disbursements': 'loan-disbursements.xlsx',
+  'balance-sheet-details': 'balance-sheet-details.xlsx'
 }
 
 export default defineEventHandler(async (event) => {
@@ -24,7 +25,7 @@ export default defineEventHandler(async (event) => {
        SELECT $1, $2, r.report_key, r.display_name, $3, $5, $6
        FROM reporting_reports r JOIN reporting_modules m ON m.module_key = r.module_key AND m.active
        WHERE r.report_key = $4 AND r.active
-       AND ($8::boolean OR ($7::boolean AND EXISTS (SELECT 1 FROM reporting_custom_reports c WHERE c.report_key = r.report_key AND c.database_id = $3)))
+       AND ($8::boolean OR ($7::boolean AND EXISTS (SELECT 1 FROM reporting_custom_reports c WHERE c.report_key = r.report_key AND c.database_id IN ($3, '*'))))
        AND ($7::boolean OR EXISTS (
          SELECT 1 FROM reporting_users u JOIN reporting_role_databases rd ON rd.role_id = u.role_id
          JOIN reporting_role_reports rr ON rr.role_id = u.role_id AND rr.database_id = rd.database_id
